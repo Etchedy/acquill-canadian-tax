@@ -17,6 +17,8 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    # Until the Worker is deployed and the two secrets are set, skip instead of failing (and e-mailing) every month.
+    if: ${{ vars.CRA_REFRESH_ENABLED == 'true' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -29,8 +31,8 @@ jobs:
         run: |
           pip install -e .
           npm ci --prefix worker
-      - name: Crawl CRA (about 150 publications, robots-aware, one request a second)
-        run: python -m canadian_tax_mcp.ingest --db data/cra.sqlite3 --max-pages 150
+      - name: Crawl CRA (up to 600 publications, robots-aware, one request a second)
+        run: python -m canadian_tax_mcp.ingest --db data/cra.sqlite3 --max-pages 600
       - name: Find what changed
         working-directory: worker
         run: |

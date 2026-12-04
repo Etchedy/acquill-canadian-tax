@@ -18,7 +18,7 @@ async def run(url):
                 hello=await session.initialize()
                 report['server_name']=hello.serverInfo.name
                 tools=await session.list_tools()
-                assert len(tools.tools)==6
+                assert len(tools.tools)==7
                 assert all(t.annotations.readOnlyHint and t.title for t in tools.tools)
                 report['tools']=[t.name for t in tools.tools]
                 async def call(name,args):
@@ -52,6 +52,9 @@ async def run(url):
                 law=await call('get_legislation_section',{'act':'income_tax_act','section':'20','max_chars':3000})
                 assert law['status']=='ok' and 'interest' in law['text'].lower(),law
                 report['official_section_url']=law['source_url']
+                rates=await call('tax_rates',{'topic':'corporate','province':'ON','year_end':'2026-10-31'})
+                assert rates['ON']['small_business']['rate_pct_for_the_year']=='2.863',rates
+                report['tax_rates_on_small_business_oct_2026']=rates['ON']['small_business']['rate_pct_for_the_year']
     report['result']='PASS'
     return report
 

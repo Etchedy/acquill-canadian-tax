@@ -4,7 +4,7 @@
 import { htmlDocument, clean } from './html.js';
 
 export const NAME = 'Acquill Canadian Tax';
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 const ALIASES = { cca: 'capital cost allowance', itc: 'input tax credit', ccpc: 'Canadian controlled private corporation', gaar: 'general anti avoidance rule', hst: 'harmonized sales tax', gst: 'goods and services tax' };
 const ALLOWED = new Set(['www.canada.ca', 'laws-lois.justice.gc.ca', 'api.a2aj.ca']);
 const STOP = new Set(['the', 'a', 'of', 'for', 'and', 'is', 'what', 'how', 'to', 'in']);
@@ -115,7 +115,7 @@ export class Index {
   constructor(db) { this.db = db; }
   async coverage() {
     const r = await this.db.prepare('SELECT count(*) AS documents, min(retrieved) AS oldest_retrieval, max(retrieved) AS latest_retrieval FROM documents').first();
-    return { ...r, scope: 'Selected English CRA HTML publications; not the entire CRA website', historical_versions: false };
+    return { ...r, scope: 'Selected English CRA HTML publications (income tax folios, GST/HST memoranda and the main T2, payroll, benefits, slips, business, rental, capital gains, partnership and trust guides); not the entire CRA website', historical_versions: false };
   }
   async get(id) {
     const doc = await this.db.prepare('SELECT id, url, title, modified, retrieved FROM documents WHERE id=?').bind(id).first();
@@ -131,17 +131,32 @@ export class Index {
       FROM passages JOIN blocks b ON b.id = passages.rowid JOIN documents d ON d.id = b.doc_id
       WHERE passages MATCH ? ORDER BY rank LIMIT 500`;
     let rows = (await this.db.prepare(sql).bind(terms.join(' AND ')).all()).results;
-    // Exact term co-occurrence first, then broader recall, with document deduplication below.
-    if (new Set(rows.map(r => r.id)).size < offset + limit) rows = rows.concat((await this.db.prepare(sql).bind(terms.join(' OR ')).all()).results);
+    // Passages with every word first; then, only if too few, broader recall ranked by how many of the words each
+    // passage holds (a plain OR ranks a passage with one rare word above one with all but one).
+    if (new Set(rows.map(r => r.id)).size < offset + limit) {
+      const more = (await this.db.prepare(sql).bind(terms.join(' OR ')).all()).results;
+      more.sort((a, b) => (matched(words, b.title + ' ' + b.text) - matched(words, a.title + ' ' + a.text)) || (a.rank - b.rank));
+      rows = rows.concat(more);
+    }
     const seen = new Set(), results = [];
     for (const r of rows) {
       if (seen.has(r.id)) continue;
       seen.add(r.id);
       results.push({ id: r.id, title: r.title, source_url: r.url, source_type: 'CRA interpretation', publication_modified: r.modified,
-        retrieved_at: r.retrieved, passage_index: Number(r.position), excerpt: r.text.slice(0, 700) });
+        retrieved_at: r.retrieved, passage_index: Number(r.position),
+        matched_words: `${matched(words, r.title + ' ' + r.text)}/${words.length}`, excerpt: r.text.slice(0, 700) });
     }
     return results.slice(offset, offset + limit);
   }
+}
+
+// How many of the query words a passage holds (plural-insensitive, whole-word prefix); same rule as core.py.
+function matched(words, text) {
+  const low = text.toLowerCase();
+  return [...new Set(words.map(w => w.toLowerCase()))].filter(w => {
+    const stem = w.length > 4 && w.endsWith('s') ? w.slice(0, -1) : w;
+    return new RegExp('(?<![\\p{L}\\p{M}\\p{N}])' + stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'u').test(low);
+  }).length;
 }
 
 export class Research {

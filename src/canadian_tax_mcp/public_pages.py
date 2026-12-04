@@ -20,13 +20,15 @@ def render(page):
       <li><strong>get_cra_passages</strong> (Read CRA passages with context): a CRA search hit with the passages around it.</li>
       <li><strong>get_legislation_section</strong> (Read an official statutory section): current English Income Tax Act or Excise Tax Act section from Justice Canada.</li>
       <li><strong>get_cra_publication</strong> (Read a CRA publication by URL): a known Canada.ca CRA HTML page in English or French.</li>
-      <li><strong>check_coverage</strong> (Check source coverage and freshness): CRA index size and dates, and A2AJ court and legislation coverage.</li></ul>
+      <li><strong>check_coverage</strong> (Check source coverage and freshness): CRA index size and dates, and A2AJ court and legislation coverage.</li>
+      <li><strong>tax_rates</strong> (Tax rates in force, by date): Acquill's own dated table of federal and Ontario corporate rates prorated by day over a taxation year, CCA class rates and dividend gross-ups, each with its source; it says when to read the source instead.</li></ul>
       <h2>Example prompts</h2><ol>
       <li>Find CRA guidance and tax court decisions about the deductibility of interest on money borrowed to invest. Quote the key passages with links.</li>
       <li>Read Income Tax Act section 18(1)(h) and explain what it covers, citing the current consolidated text.</li>
       <li>What does the CRA say about claiming home office expenses for employees? Read the relevant guidance and list the conditions.</li>
-      <li>Which courts and date ranges does this connector cover, and how current is its CRA index?</li></ol>
-      <h2>Limits</h2><p>CRA search covers selected English HTML publications; PDFs and taxpayer accounts are not supported. Statutory sections are current law, not historical versions. A2AJ copies are unofficial. Results are research material, not individualized tax, accounting or legal advice.</p>'''),
+      <li>Which courts and date ranges does this connector cover, and how current is its CRA index?</li>
+      <li>An Ontario CCPC has an October 31, 2026 year-end. What small business rate applies for the year, prorated for any change?</li></ol>
+      <h2>Limits</h2><p>CRA search covers selected English HTML publications (income tax folios, GST/HST memoranda and the main CRA guides); stored rates cover federal and Ontario corporate rates, CCA classes and dividends; PDFs and taxpayer accounts are not supported. Statutory sections are current law, not historical versions. A2AJ copies are unofficial. Results are research material, not individualized tax, accounting or legal advice.</p>'''),
       'privacy':('Privacy', f'''<p>Acquill operates this public-source research connector. Contact: {support}</p>
       <p>The connector receives tool arguments sent by your AI client, including searches, citations, filters and selected passages. It does not require an account and does not access CRA taxpayer accounts, returns or payment information. Do not send social insurance numbers, confidential taxpayer details or other sensitive personal information.</p>
       <p>Search terms and requested citations are sent to A2AJ when using its search and document tools. Requests to CRA and Justice Canada retrieve public materials. Those services and your AI client process data under their own policies.</p>

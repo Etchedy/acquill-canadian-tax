@@ -24,7 +24,7 @@ assert.equal(init.status, 200); assert.equal(init.body.result.serverInfo.name, '
 ok('initialize', init.body.result.protocolVersion);
 
 const { body: { result: { tools } } } = await rpc('tools/list');
-assert.deepEqual(tools.map(t => t.name).sort(), ['check_coverage', 'get_cra_passages', 'get_cra_publication', 'get_document', 'get_legislation_section', 'search_tax']);
+assert.deepEqual(tools.map(t => t.name).sort(), ['check_coverage', 'get_cra_passages', 'get_cra_publication', 'get_document', 'get_legislation_section', 'search_tax', 'tax_rates']);
 for (const t of tools) {
   assert.ok(t.title, t.name + ' has a title');
   assert.equal(t.annotations.readOnlyHint, true); assert.equal(t.annotations.destructiveHint, false); assert.equal(t.annotations.openWorldHint, true);
@@ -59,6 +59,10 @@ ok('get_legislation_section ITA 20', `${section.total_chars} chars, "${section.t
 const pub = (await call('get_cra_publication', { url: 'https://www.canada.ca/en/revenue-agency/services/forms-publications/publications/rc4022/general-information-gst-hst-registrants.html', max_chars: 1500 })).structuredContent;
 assert.equal(pub.status, 'ok'); assert.match(pub.title, /GST\/HST/);
 ok('get_cra_publication RC4022', pub.title);
+
+const rates = (await call('tax_rates', { topic: 'corporate', province: 'ON', year_end: '2026-10-31' })).structuredContent;
+assert.equal(rates.ON.small_business.rate_pct_for_the_year, '2.863'); assert.equal(rates.federal.general.rate_pct_for_the_year, '15.000');
+ok('tax_rates ON CCPC Oct 2026', `ON small business ${rates.ON.small_business.rate_pct_for_the_year}% prorated`);
 
 const coverage = (await call('check_coverage')).structuredContent;
 assert.ok(coverage.cra.documents >= 100); assert.ok(coverage.cases.status);

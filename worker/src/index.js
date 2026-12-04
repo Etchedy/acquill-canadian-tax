@@ -5,9 +5,14 @@ import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/
 import { z } from 'zod';
 import { NAME, VERSION, Index, Research, Web, InputError, UpstreamError } from './research.js';
 import { render } from './pages.js';
+import { taxRates } from './rates.js';
 
 const INSTRUCTIONS = `Canadian public tax research. Search before retrieving; use short results and selected passages.
 Establish relevant facts and tax year. CRA content is administrative guidance; statutes and judgments are separately labelled.
+Rates change mid-year: use the rate in force for each day of the taxation year and prorate a year that spans a change
+(Ontario's small business rate fell from 3.2% to 2.2% on 2026-07-01). Check provincial budgets, not only remembered rates.
+Before quoting a corporate rate, business limit, CCA class rate or dividend gross-up, call tax_rates (exact, dated, prorated).
+When it says look_up, or the answer depends on an always_look_up item (accelerated CCA, vehicle caps, prescribed interest, other provinces, payroll), read that page with get_cra_publication first.
 Use coverage to identify gaps. Document date filters are not effective-date or tax-year filters.
 Read passages before citing. Search for competing interpretations on substantive issues; do not infer legal treatment from citation counts.
 Return source URLs and dates. No matches, unavailable sources and coverage gaps are different. Do not claim exhaustive research.
@@ -69,6 +74,15 @@ Check commencement and application provisions before applying to a past tax year
 English and French CRA paths are supported. PDFs and arbitrary websites are not. Returns bounded text and continuation.`,
     { url: z.string(), start: z.number().int().default(0), max_chars: z.number().int().default(6000) },
     a => research.craUrl(a.url, a.start, a.max_chars).catch(upstream));
+
+  tool('tax_rates', 'Tax rates in force, by date',
+    `Stored, dated rates with sources: federal and Ontario corporate rates (small business, general, business limit) prorated
+by day over the taxation year (year_end YYYY-MM-DD; year_start defaults to a 365-day year), CCA class rates, dividend gross-ups.
+look_up=true with reasons when the table may be out of date, the province is not stored or the topic is payroll; always_look_up lists
+what is never stored (accelerated CCA incentives, vehicle caps, prescribed interest, other provinces, personal rates): read those from the named page.`,
+    { topic: z.enum(['corporate', 'cca', 'dividends', 'payroll']).default('corporate'), province: z.string().default('ON'),
+      year_start: z.string().default(''), year_end: z.string().default('') },
+    async a => taxRates(a.topic, a.province, a.year_start, a.year_end));
   return server;
 }
 // The tools that read one upstream page report an unavailable source as a result, not an error.
