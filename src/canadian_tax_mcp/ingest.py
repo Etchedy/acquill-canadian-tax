@@ -3,6 +3,7 @@ import argparse
 import asyncio
 import json
 import re
+import sys
 import time
 from collections import deque
 from urllib.parse import urljoin, urlsplit
@@ -62,6 +63,8 @@ async def ingest(path, max_pages=600, delay=1.0):
     return report
 
 def main():
+    # A title with a non-breaking hyphen made print() fail on a Windows console (cp1252) and lost that page.
+    if hasattr(sys.stdout,"reconfigure"):sys.stdout.reconfigure(errors="replace")
     parser=argparse.ArgumentParser();parser.add_argument('--db',default='data/cra.sqlite3');parser.add_argument('--max-pages',type=int,default=600)
     args=parser.parse_args()
     if not 1<=args.max_pages<=1000:parser.error('max-pages must be 1–1000')
