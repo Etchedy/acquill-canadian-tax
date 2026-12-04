@@ -88,7 +88,7 @@ const claude = await rpc('tools/list', {}, { origin: 'https://claude.ai' });
 assert.equal(claude.status, 200);
 ok('origin rule', 'other sites refused, claude.ai accepted');
 
-for (const [path, text] of [['/', 'Canadian tax sources'], ['/docs', 'Example prompts'], ['/privacy', 'Cloudflare'], ['/terms', 'Terms of use'], ['/support', 'support@acquill.com']]) {
+for (const [path, text] of [['/', 'Canadian tax sources'], ['/docs', 'Example prompts'], ['/privacy', 'Cloudflare'], ['/terms', 'Terms of use'], ['/support', 'hello@acquill.com']]) {
   const r = await fetch(BASE + path); assert.equal(r.status, 200, path); assert.match(await r.text(), new RegExp(text));
 }
 assert.equal((await fetch(BASE + '/nope')).status, 404);

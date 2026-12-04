@@ -30,7 +30,7 @@ characters; the same name is used on both. Requirements were re-checked against 
 
 1. **Deploy** to `https://tax.acquill.com` on Cloudflare's free plan (see `DEPLOY-CLOUDFLARE.md`). Needs a sign-in to the
    Cloudflare account that holds acquill.com (`npx wrangler login`).
-2. **Public contact and operator: set.** Operator "Acquill", contact support@acquill.com (in `worker/wrangler.jsonc` and the
+2. **Public contact and operator: set.** Operator "Acquill", contact hello@acquill.com (in `worker/wrangler.jsonc` and the
    packaging script). Check that Cloudflare Email Routing delivers `support@` to a monitored inbox.
 3. **Test in Claude**: Settings, Connectors, Add custom connector, `https://tax.acquill.com/mcp`; call every tool.
    Also `npx @modelcontextprotocol/inspector --cli https://tax.acquill.com/mcp --transport http --method tools/list`.
