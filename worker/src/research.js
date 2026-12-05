@@ -10,6 +10,8 @@ const ALLOWED = new Set(['www.canada.ca', 'laws-lois.justice.gc.ca', 'api.a2aj.c
 const STOP = new Set(['the', 'a', 'of', 'for', 'and', 'is', 'what', 'how', 'to', 'in']);
 const MAX_BYTES = 5_000_000;
 const USER_AGENT = 'AcquillCanadianTaxMCP/0.2 (+public tax research)';
+// canada.ca answers a request without an Accept header from Cloudflare's network with HTTP 520 (checked 2026-12-04).
+const ACCEPT = 'text/html,application/xhtml+xml,application/xml;q=0.9,application/json;q=0.9,*/*;q=0.8';
 
 export class InputError extends Error {}
 export class UpstreamError extends Error {}
@@ -81,7 +83,7 @@ export class Web {
     for (let attempt = 0; attempt < 3; attempt++) {
       let r;
       try {
-        r = await this.fetcher(key, { redirect: 'manual', headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(30000), cf: { cacheTtl: ttl, cacheEverything: true } });
+        r = await this.fetcher(key, { redirect: 'manual', headers: { 'User-Agent': USER_AGENT, Accept: ACCEPT }, signal: AbortSignal.timeout(30000), cf: { cacheTtl: ttl, cacheEverything: true } });
       } catch (e) {
         console.warn('upstream fetch failed', u.hostname, String(e?.message || e));
         if (attempt < 2) { await sleep((attempt + 1) * 1000); continue; }
