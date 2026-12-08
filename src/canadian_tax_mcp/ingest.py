@@ -2,6 +2,8 @@
 import argparse
 import asyncio
 import json
+import re
+import sys
 import time
 from collections import deque
 from urllib.parse import urljoin, urlsplit
@@ -10,16 +12,25 @@ from bs4 import BeautifulSoup
 from .core import Index, Web, canonical, html_document, now
 
 ROOT='https://www.canada.ca'
+PUB='/en/revenue-agency/services/forms-publications/publications/'
+# The guides accountants reach for most, beside the folios: T2, payroll, taxable benefits, employee or self-employed,
+# T4 and T4A slips, employment expenses, capital gains, business income, rental income, partnerships, trusts, GST/HST.
+GUIDES=['t4012','t4001','t4130','rc4110','rc4120','rc4157','t4044','t4037','t4002','t4036','t4068','t4013','rc4022',
+        'rc4027','rc4058','t4032','rc4082']
 SEEDS=[
  ROOT+'/en/revenue-agency/services/tax/technical-information/income-tax/income-tax-folios-index.html',
- ROOT+'/en/revenue-agency/services/forms-publications/publications/rc4022/general-information-gst-hst-registrants.html',
- ROOT+'/en/revenue-agency/services/forms-publications/publications/t4002/t4002-1.html',
- ROOT+'/en/revenue-agency/services/forms-publications/publications/t4036/rental-income.html',
+ ROOT+'/en/revenue-agency/services/tax/technical-information/technical-information-gst-hst/gst-hst-memoranda-series.html',
+ *[ROOT+PUB+code+'.html' for code in GUIDES],
 ]
 FOLIOS='/en/revenue-agency/services/tax/technical-information/income-tax/income-tax-folios-index/'
-GUIDE='/en/revenue-agency/services/forms-publications/publications/t4002/'
+MEMO=re.compile(r'^'+re.escape(PUB)+r'\d{1,2}(?:-\d{1,2}){1,2}(?:-\d)?(?:\.html|/[^/]+\.html)$')
+GUIDE=re.compile(r'^'+re.escape(PUB)+'(?:'+'|'.join(GUIDES)+r')(?:\.html|/[^/]+\.html)$')
 
-async def ingest(path, max_pages=150, delay=1.0):
+def wanted(path):
+    """Folios, the GST/HST memoranda and the listed guides (each guide's landing page and its chapters)."""
+    return path.startswith(FOLIOS) or bool(MEMO.match(path)) or bool(GUIDE.match(path))
+
+async def ingest(path, max_pages=600, delay=1.0):
     index,web=Index(path),Web()
     robot_text,_=await web.get(ROOT+'/robots.txt')
     robots=RobotFileParser();robots.parse(robot_text.splitlines())
@@ -41,7 +52,7 @@ async def ingest(path, max_pages=150, delay=1.0):
                 soup=BeautifulSoup(html,'html.parser');main=soup.find('main') or soup
                 for a in main.select('a[href]'):
                     link=urljoin(url,a['href']).split('#')[0]
-                    if urlsplit(link).path.startswith((FOLIOS,GUIDE)) and link.endswith('.html') and link not in seen:
+                    if wanted(urlsplit(link).path) and link not in seen:
                         queue.append((link,depth+1))
         except Exception as e:
             failures.append({'url':url,'reason':str(e)})
@@ -52,7 +63,9 @@ async def ingest(path, max_pages=150, delay=1.0):
     return report
 
 def main():
-    parser=argparse.ArgumentParser();parser.add_argument('--db',default='data/cra.sqlite3');parser.add_argument('--max-pages',type=int,default=150)
+    # A title with a non-breaking hyphen made print() fail on a Windows console (cp1252) and lost that page.
+    if hasattr(sys.stdout,"reconfigure"):sys.stdout.reconfigure(errors="replace")
+    parser=argparse.ArgumentParser();parser.add_argument('--db',default='data/cra.sqlite3');parser.add_argument('--max-pages',type=int,default=600)
     args=parser.parse_args()
     if not 1<=args.max_pages<=1000:parser.error('max-pages must be 1–1000')
     print(json.dumps(asyncio.run(ingest(args.db,args.max_pages)),indent=2))

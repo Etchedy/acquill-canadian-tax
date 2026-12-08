@@ -9,7 +9,7 @@ def render(page):
     draft='' if contact and os.getenv('PUBLIC_URL') else '<p><strong>Development preview. This service is not publicly launched.</strong></p>'
     pages={
       'home':('Canadian tax sources, together', '''<p>Search selected CRA guidance, federal legislation, and Canadian court decisions supplied by A2AJ. Read source passages with citations and coverage information.</p>
-      <p>This is a public research connector by Acquill. It is not affiliated with the Canada Revenue Agency, Justice Canada, the courts, OpenAI, Anthropic, or A2AJ.</p>
+      <p>This is a free public research connector by <a href="https://acquill.com">Acquill</a>, an AI agent that prepares work for Canadian accounting firms in their own programs. It is not affiliated with the Canada Revenue Agency, Justice Canada, the courts, OpenAI, Anthropic, or A2AJ.</p>
       <p>The remote MCP endpoint is <code>/mcp</code>. No sign-in or API key is required. Six tools search sources, retrieve documents and CRA passages, read known CRA publication URLs and current statutory sections, and check coverage.</p>
       <p>CRA coverage is selected English HTML publications. Official section retrieval covers current English Income Tax Act and Excise Tax Act text. A2AJ supplies unofficial court and legislative copies; coverage varies. The connector does not resolve historical law, verify subsequent judicial treatment, or guarantee complete research.</p>
       <p>Example: “Find CRA guidance, legislation and tax cases about interest deductibility. Read the relevant passages, cite sources, and identify coverage and tax-year limitations.”</p>'''),
@@ -20,13 +20,15 @@ def render(page):
       <li><strong>get_cra_passages</strong> (Read CRA passages with context): a CRA search hit with the passages around it.</li>
       <li><strong>get_legislation_section</strong> (Read an official statutory section): current English Income Tax Act or Excise Tax Act section from Justice Canada.</li>
       <li><strong>get_cra_publication</strong> (Read a CRA publication by URL): a known Canada.ca CRA HTML page in English or French.</li>
-      <li><strong>check_coverage</strong> (Check source coverage and freshness): CRA index size and dates, and A2AJ court and legislation coverage.</li></ul>
+      <li><strong>check_coverage</strong> (Check source coverage and freshness): CRA index size and dates, and A2AJ court and legislation coverage.</li>
+      <li><strong>tax_rates</strong> (Tax rates in force, by date): Acquill's own dated table of federal and Ontario corporate rates prorated by day over a taxation year, CCA class rates and dividend gross-ups, each with its source; it says when to read the source instead.</li></ul>
       <h2>Example prompts</h2><ol>
       <li>Find CRA guidance and tax court decisions about the deductibility of interest on money borrowed to invest. Quote the key passages with links.</li>
       <li>Read Income Tax Act section 18(1)(h) and explain what it covers, citing the current consolidated text.</li>
       <li>What does the CRA say about claiming home office expenses for employees? Read the relevant guidance and list the conditions.</li>
-      <li>Which courts and date ranges does this connector cover, and how current is its CRA index?</li></ol>
-      <h2>Limits</h2><p>CRA search covers selected English HTML publications; PDFs and taxpayer accounts are not supported. Statutory sections are current law, not historical versions. A2AJ copies are unofficial. Results are research material, not individualized tax, accounting or legal advice.</p>'''),
+      <li>Which courts and date ranges does this connector cover, and how current is its CRA index?</li>
+      <li>An Ontario CCPC has an October 31, 2026 year-end. What small business rate applies for the year, prorated for any change?</li></ol>
+      <h2>Limits</h2><p>CRA search covers selected English HTML publications (income tax folios, GST/HST memoranda and the main CRA guides); stored rates cover federal and Ontario corporate rates, CCA classes and dividends; PDFs and taxpayer accounts are not supported. Statutory sections are current law, not historical versions. A2AJ copies are unofficial. Results are research material, not individualized tax, accounting or legal advice.</p>'''),
       'privacy':('Privacy', f'''<p>Acquill operates this public-source research connector. Contact: {support}</p>
       <p>The connector receives tool arguments sent by your AI client, including searches, citations, filters and selected passages. It does not require an account and does not access CRA taxpayer accounts, returns or payment information. Do not send social insurance numbers, confidential taxpayer details or other sensitive personal information.</p>
       <p>Search terms and requested citations are sent to A2AJ when using its search and document tools. Requests to CRA and Justice Canada retrieve public materials. Those services and your AI client process data under their own policies.</p>
@@ -41,4 +43,4 @@ def render(page):
     title,body=pages[page]
     return f'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{html.escape(title)} — {NAME}</title>
     <style>body{{font:17px/1.65 system-ui,sans-serif;max-width:780px;margin:4rem auto;padding:0 24px;color:#16352d}}nav a{{margin-right:20px;color:#136650}}h1{{line-height:1.2}}small{{color:#596760}}</style>
-    <header><strong>{NAME}</strong><nav><a href="/">About</a><a href="/docs">Documentation</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/support">Support</a></nav></header><main>{draft}<h1>{html.escape(title)}</h1>{body}</main></html>'''
+    <header><strong>{NAME}</strong><nav><a href="/">About</a><a href="/docs">Documentation</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/support">Support</a><a href="https://acquill.com">Acquill</a></nav></header><main>{draft}<h1>{html.escape(title)}</h1>{body}</main></html>'''

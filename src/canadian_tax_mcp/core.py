@@ -158,7 +158,7 @@ class Index:
     def coverage(self):
         with self.db() as db:
             r = db.execute("SELECT count(*) AS documents,min(retrieved) AS oldest_retrieval,max(retrieved) AS latest_retrieval FROM documents").fetchone()
-            return {**dict(r),"scope":"Selected English CRA HTML publications; not the entire CRA website", "historical_versions":False}
+            return {**dict(r),"scope":"Selected English CRA HTML publications (income tax folios, GST/HST memoranda and the main T2, payroll, benefits, slips, business, rental, capital gains, partnership and trust guides); not the entire CRA website", "historical_versions":False}
 
     def search(self, query, limit=5, offset=0):
         words = re.findall(r"[^\W_]+",query, re.UNICODE)
@@ -170,17 +170,27 @@ class Index:
             sql = '''SELECT d.id,d.url,d.title,d.modified,d.retrieved,p.position,p.text,bm25(passages,0,0,5,1) AS rank
                 FROM passages p JOIN documents d ON d.id=p.doc_id WHERE passages MATCH ? ORDER BY rank LIMIT 500'''
             rows = db.execute(sql,(' AND '.join(terms),)).fetchall()
-            # Exact term co-occurrence first, then broader recall, with document deduplication below.
+            # Passages with every word first; then, only if too few, broader recall ranked by how many of the words
+            # each passage holds (a plain OR ranks a passage with one rare word above one with all but one).
             if len({r['id'] for r in rows}) < offset+limit:
-                rows += db.execute(sql,(' OR '.join(terms),)).fetchall()
+                more = db.execute(sql,(' OR '.join(terms),)).fetchall()
+                more.sort(key=lambda r:(-matched(words,r['title']+' '+r['text']),r['rank']))
+                rows += more
         seen, results = set(), []
         for r in rows:
             if r['id'] in seen:
                 continue
             seen.add(r['id'])
             results.append({"id":r['id'],"title":r['title'],"source_url":r['url'],"source_type":"CRA interpretation",
-                "publication_modified":r['modified'],"retrieved_at":r['retrieved'],"passage_index":int(r['position']),"excerpt":r['text'][:700]})
+                "publication_modified":r['modified'],"retrieved_at":r['retrieved'],"passage_index":int(r['position']),
+                "matched_words":f"{matched(words,r['title']+' '+r['text'])}/{len(words)}","excerpt":r['text'][:700]})
         return results[offset:offset+limit]
+
+def matched(words, text):
+    """How many of the query words a passage holds (plural-insensitive, whole-word prefix)."""
+    low=text.lower()
+    return sum(1 for w in {w.lower() for w in words}
+               if re.search(r"(?<![^\W_])"+re.escape(w[:-1] if len(w)>4 and w.endswith('s') else w),low))
 
 def case_passages(text):
     marks = list(re.finditer(r"(?m)^[ \t]*\[[ \t]*(\d+)[ \t]*\][ \t]*", text))

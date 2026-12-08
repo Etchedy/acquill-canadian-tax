@@ -14,6 +14,7 @@ This source release is implemented and locally tested. It has **not** been deplo
 | `get_cra_publication` | Reads a known CRA HTML URL directly, including publications outside the search index. |
 | `get_legislation_section` | Reads an official current Income Tax Act or Excise Tax Act section from Justice Canada. |
 | `check_coverage` | Reports the actual CRA index and live A2AJ dataset date ranges. |
+| `tax_rates` | Acquill's stored, dated rates: federal and Ontario corporate rates prorated by day over a taxation year, CCA classes, dividend gross-ups (payroll tables in the local copy only); `look_up` says when to read the source instead. |
 
 Default court search covers TCC, FCA, FC and SCC. Specify other dataset codes from `check_coverage` when needed. A2AJ is accessed through its documented REST API; there is no dependency on a second MCP installation.
 
@@ -56,7 +57,7 @@ Refresh the index by rerunning step 3. Configure a host scheduler for weekly ref
 
 ## Coverage and limitations
 
-- CRA: selected **English HTML** income-tax folios plus GST/HST registrant, business/professional income and rental-income guides. Not all CRA content, rulings, technical interpretations, forms or PDFs. See ingestion seeds and actual coverage. French CRA search explicitly reports outside coverage.
+- CRA: selected **English HTML** income-tax folios, the GST/HST memoranda series and the main guides (T2 T4012, payroll T4001, benefits T4130, RC4110, slips RC4120/RC4157, T4044, T4037, T4002, T4036, T4068, T4013, RC4022, RC4027, RC4058, T4032, RC4082; list in `ingest.py`). Not all CRA content, rulings, technical interpretations, forms or PDFs. See ingestion seeds and actual coverage. French CRA search explicitly reports outside coverage.
 - Legislation search: A2AJ federal legislation/regulations. Official section lookup: current English ITA/ETA only. **No historical/as-of version resolver.** Document date filters are not tax-year filters.
 - Courts: A2AJ's actual current dataset coverage, without a hardcoded 2003 cutoff. Results are unofficial copies with source/licence metadata. No citator, certified completeness, or automatic determination that a decision remains good law. A2AJ search exposes no documented pagination; narrow queries/dates instead.
 - Query language can be English or French for A2AJ; coverage varies. CRA passages use synthetic block indices, not official paragraph numbers.

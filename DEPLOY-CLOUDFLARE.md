@@ -5,7 +5,7 @@ Python server, which Acquill still runs locally). The CRA index lives in a Cloud
 Actions job rebuilds it monthly.
 
 ## What it costs: nothing at this scale
-Cloudflare's free plan, no card needed: Workers 100,000 requests a day; D1 5 GB storage (the index is about 10 MB),
+Cloudflare's free plan, no card needed: Workers 100,000 requests a day; D1 5 GB storage (the index is about 40 MB at 441 publications),
 5 million rows read and 100,000 rows written a day. The monthly refresh writes only changed publications. GitHub
 Actions minutes for the private repo come from the free 2,000 a month (the refresh takes about 5).
 
@@ -20,7 +20,10 @@ slowing down. If that shows up in testing, the Workers Paid plan (US$5/month, 30
 2. Create the database and put its id into `wrangler.jsonc` (`database_id`):
    `npx wrangler d1 create acquill-tax-cra`
 3. Create the tables and load the index (build `data/cra.sqlite3` first with `python -m canadian_tax_mcp.ingest`
-   if it is missing; the first load writes about 20,000 rows, a fifth of a day's free writes):
+   if it is missing). The first load writes about 68,000 passage rows plus their search index, which may pass the free
+   100,000 writes a day. Not yet measured on D1: if it stops partway, either take Workers Paid (US$5) for the month of the
+   first load, or load fewer publications first (`--max-pages 250`) and the rest with the next refresh, which writes only
+   new or changed publications):
    `npx wrangler d1 execute acquill-tax-cra --remote --file schema.sql`
    `python ../scripts/export_d1.py --db ../data/cra.sqlite3 --out build/cra.sql`
    `npx wrangler d1 execute acquill-tax-cra --remote --file build/cra.sql`

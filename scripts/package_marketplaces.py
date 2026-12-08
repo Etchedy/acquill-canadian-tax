@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 ROOT=Path(__file__).resolve().parents[1]
 NAME='Acquill Canadian Tax'  # OpenAI: displayName at most 30 characters, no "MCP" or "Plugin" in the name
 DESCRIPTION=('Research Canadian tax using selected CRA guidance, federal legislation, and court decisions supplied by A2AJ. '
- 'Search sources, read relevant passages with citations, and check coverage and freshness. '
+ 'Search sources, read relevant passages with citations, check coverage and freshness, and get dated corporate, CCA and dividend rates. '
  'CRA coverage is selected English publications; official statutory section retrieval provides current English Income Tax Act and Excise Tax Act text. '
  'A2AJ copies are unofficial. Historical-law resolution, complete coverage, and subsequent judicial treatment are not guaranteed. '
  'This connector accesses public information only; it cannot access taxpayer accounts, file returns or make payments. '
@@ -58,7 +58,7 @@ def build(base_url, email, endpoint=None, demo_url=None):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--base-url',required=True);parser.add_argument('--support-email',default='support@acquill.com')
+    parser.add_argument('--base-url',required=True);parser.add_argument('--support-email',default='hello@acquill.com')
     parser.add_argument('--endpoint');parser.add_argument('--demo-url');parser.add_argument('--out',default='dist/marketplaces')
     args=parser.parse_args()
     try:manifest,mcp,claude=build(args.base_url,args.support_email,args.endpoint,args.demo_url)

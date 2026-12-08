@@ -24,7 +24,7 @@ assert.equal(init.status, 200); assert.equal(init.body.result.serverInfo.name, '
 ok('initialize', init.body.result.protocolVersion);
 
 const { body: { result: { tools } } } = await rpc('tools/list');
-assert.deepEqual(tools.map(t => t.name).sort(), ['check_coverage', 'get_cra_passages', 'get_cra_publication', 'get_document', 'get_legislation_section', 'search_tax']);
+assert.deepEqual(tools.map(t => t.name).sort(), ['check_coverage', 'get_cra_passages', 'get_cra_publication', 'get_document', 'get_legislation_section', 'search_tax', 'tax_rates']);
 for (const t of tools) {
   assert.ok(t.title, t.name + ' has a title');
   assert.equal(t.annotations.readOnlyHint, true); assert.equal(t.annotations.destructiveHint, false); assert.equal(t.annotations.openWorldHint, true);
@@ -60,6 +60,10 @@ const pub = (await call('get_cra_publication', { url: 'https://www.canada.ca/en/
 assert.equal(pub.status, 'ok'); assert.match(pub.title, /GST\/HST/);
 ok('get_cra_publication RC4022', pub.title);
 
+const rates = (await call('tax_rates', { topic: 'corporate', province: 'ON', year_end: '2026-10-31' })).structuredContent;
+assert.equal(rates.ON.small_business.rate_pct_for_the_year, '2.863'); assert.equal(rates.federal.general.rate_pct_for_the_year, '15.000');
+ok('tax_rates ON CCPC Oct 2026', `ON small business ${rates.ON.small_business.rate_pct_for_the_year}% prorated`);
+
 const coverage = (await call('check_coverage')).structuredContent;
 assert.ok(coverage.cra.documents >= 100); assert.ok(coverage.cases.status);
 ok('check_coverage', `cra ${coverage.cra.documents} docs, cases ${coverage.cases.status}, laws ${coverage.laws.status}`);
@@ -84,7 +88,7 @@ const claude = await rpc('tools/list', {}, { origin: 'https://claude.ai' });
 assert.equal(claude.status, 200);
 ok('origin rule', 'other sites refused, claude.ai accepted');
 
-for (const [path, text] of [['/', 'Canadian tax sources'], ['/docs', 'Example prompts'], ['/privacy', 'Cloudflare'], ['/terms', 'Terms of use'], ['/support', 'support@acquill.com']]) {
+for (const [path, text] of [['/', 'Canadian tax sources'], ['/docs', 'Example prompts'], ['/privacy', 'Cloudflare'], ['/terms', 'Terms of use'], ['/support', 'hello@acquill.com']]) {
   const r = await fetch(BASE + path); assert.equal(r.status, 200, path); assert.match(await r.text(), new RegExp(text));
 }
 assert.equal((await fetch(BASE + '/nope')).status, 404);

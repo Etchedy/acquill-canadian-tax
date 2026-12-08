@@ -124,3 +124,16 @@ def test_full_term_match_ranked_before_broad_match(index):
     index.put('https://www.canada.ca/en/revenue-agency/a.html','Interest',None,['interest interest interest interest'])
     target=index.put('https://www.canada.ca/en/revenue-agency/b.html','Tax',None,['interest deductibility'])
     assert index.search('interest deductibility')[0]['id']==target
+
+
+def test_broad_cra_hits_rank_by_words_matched(tmp_path):
+    from canadian_tax_mcp.core import Index, matched
+    assert matched(['meals', 'entertainment', '50', 'limit'], 'The 50% limit on meals and entertainment') == 4
+    assert matched(['meals', 'entertainment', '50', 'limit'], 'travel costs (including meals and lodging)') == 1
+    index = Index(str(tmp_path / 'cra.sqlite3'))
+    index.put('https://www.canada.ca/en/revenue-agency/a.html', 'Artists', '2022-01-01',
+              ['Travel costs, including meals, for an exhibition.'])
+    index.put('https://www.canada.ca/en/revenue-agency/b.html', 'Business expenses', '2026-01-01',
+              ['The 50% limit applies to meals and entertainment.'])
+    hits = index.search('meals entertainment 50 limit lodging', limit=2)
+    assert hits[0]['title'] == 'Business expenses' and hits[0]['matched_words'] == '4/5'
