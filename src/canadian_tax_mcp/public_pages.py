@@ -9,7 +9,7 @@ def render(page):
     draft='' if contact and os.getenv('PUBLIC_URL') else '<p><strong>Development preview. This service is not publicly launched.</strong></p>'
     pages={
       'home':('Canadian tax sources, together', '''<p>Search selected CRA guidance, federal legislation, and Canadian court decisions supplied by A2AJ. Read source passages with citations and coverage information.</p>
-      <p>This is a public research connector by Acquill. It is not affiliated with the Canada Revenue Agency, Justice Canada, the courts, OpenAI, Anthropic, or A2AJ.</p>
+      <p>This is a free public research connector by <a href="https://acquill.com">Acquill</a>, an AI agent that prepares work for Canadian accounting firms in their own programs. It is not affiliated with the Canada Revenue Agency, Justice Canada, the courts, OpenAI, Anthropic, or A2AJ.</p>
       <p>The remote MCP endpoint is <code>/mcp</code>. No sign-in or API key is required. Six tools search sources, retrieve documents and CRA passages, read known CRA publication URLs and current statutory sections, and check coverage.</p>
       <p>CRA coverage is selected English HTML publications. Official section retrieval covers current English Income Tax Act and Excise Tax Act text. A2AJ supplies unofficial court and legislative copies; coverage varies. The connector does not resolve historical law, verify subsequent judicial treatment, or guarantee complete research.</p>
       <p>Example: “Find CRA guidance, legislation and tax cases about interest deductibility. Read the relevant passages, cite sources, and identify coverage and tax-year limitations.”</p>'''),
@@ -43,4 +43,4 @@ def render(page):
     title,body=pages[page]
     return f'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{html.escape(title)} — {NAME}</title>
     <style>body{{font:17px/1.65 system-ui,sans-serif;max-width:780px;margin:4rem auto;padding:0 24px;color:#16352d}}nav a{{margin-right:20px;color:#136650}}h1{{line-height:1.2}}small{{color:#596760}}</style>
-    <header><strong>{NAME}</strong><nav><a href="/">About</a><a href="/docs">Documentation</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/support">Support</a></nav></header><main>{draft}<h1>{html.escape(title)}</h1>{body}</main></html>'''
+    <header><strong>{NAME}</strong><nav><a href="/">About</a><a href="/docs">Documentation</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/support">Support</a><a href="https://acquill.com">Acquill</a></nav></header><main>{draft}<h1>{html.escape(title)}</h1>{body}</main></html>'''

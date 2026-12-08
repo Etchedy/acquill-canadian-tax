@@ -116,6 +116,18 @@ export default {
       const token = String(env.OPENAI_APPS_CHALLENGE || '').trim();
       return new Response(token || 'Not configured', { status: token ? 200 : 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
     }
+    // Search engines and AI assistants: where the pages are, and a short plain-text summary (llms.txt) that links acquill.com.
+    const base = String(env.PUBLIC_URL || url.origin).replace(/\/$/, '');
+    const text = body => new Response(body, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+    if (url.pathname === '/robots.txt') return text(`User-agent: *\nAllow: /\nDisallow: /mcp\n\nSitemap: ${base}/sitemap.xml\n`);
+    if (url.pathname === '/sitemap.xml') return new Response('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+      + Object.keys(pages).map(path => `<url><loc>${base}${path}</loc></url>`).join('') + '</urlset>', { headers: { 'content-type': 'application/xml' } });
+    if (url.pathname === '/llms.txt') return text([`# ${NAME}`, '',
+      '> A free, public MCP connector for Canadian tax research: CRA guidance, federal tax legislation, Canadian court decisions (via A2AJ) and dated tax rates, with citations. No sign-in or API key.', '',
+      `MCP endpoint (Streamable HTTP): ${base}/mcp`, '',
+      '## Pages', `- [About](${base}/): what the connector covers and its limits.`, `- [Documentation](${base}/docs): how to connect it and what each tool does.`,
+      `- [Privacy](${base}/privacy)`, `- [Terms](${base}/terms)`, `- [Support](${base}/support)`, '',
+      '## Made by', '- [Acquill](https://acquill.com): an AI agent that prepares work for Canadian accounting firms in their own programs, ready for review.', ''].join('\n'));
     if (pages[url.pathname]) return html(render(pages[url.pathname], { contact: env.SUPPORT_EMAIL || '', live: !!env.PUBLIC_URL }));
     return html(render('not_found', { contact: env.SUPPORT_EMAIL || '', live: !!env.PUBLIC_URL }), 404);
   },
