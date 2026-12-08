@@ -10,11 +10,11 @@ def render(page):
     pages={
       'home':('Canadian tax sources, together', '''<p>Search selected CRA guidance, federal legislation, and Canadian court decisions supplied by A2AJ. Read source passages with citations and coverage information.</p>
       <p>This is a free public research connector by <a href="https://acquill.com">Acquill</a>, an AI agent that prepares work for Canadian accounting firms in their own programs. It is not affiliated with the Canada Revenue Agency, Justice Canada, the courts, OpenAI, Anthropic, or A2AJ.</p>
-      <p>The remote MCP endpoint is <code>/mcp</code>. No sign-in or API key is required. Six tools search sources, retrieve documents and CRA passages, read known CRA publication URLs and current statutory sections, and check coverage.</p>
+      <p>The remote MCP endpoint is <code>/mcp</code>. No sign-in or API key is required. Seven tools search sources, retrieve documents and CRA passages, read known CRA publication URLs and current statutory sections, check coverage, and give dated tax rates.</p>
       <p>CRA coverage is selected English HTML publications. Official section retrieval covers current English Income Tax Act and Excise Tax Act text. A2AJ supplies unofficial court and legislative copies; coverage varies. The connector does not resolve historical law, verify subsequent judicial treatment, or guarantee complete research.</p>
       <p>Example: “Find CRA guidance, legislation and tax cases about interest deductibility. Read the relevant passages, cite sources, and identify coverage and tax-year limitations.”</p>'''),
       'docs':('Documentation', '''<p>Connect any MCP client to <code>/mcp</code> on this host (Streamable HTTP, no sign-in or API key). In Claude: Settings, Connectors, Add custom connector. In ChatGPT: the plugin directory, or a custom MCP server in developer mode.</p>
-      <h2>Tools</h2><p>All six tools are read-only and only reach public sources.</p><ul>
+      <h2>Tools</h2><p>All seven tools are read-only and only reach public sources.</p><ul>
       <li><strong>search_tax</strong> (Search Canadian tax sources): CRA guidance, A2AJ court decisions and federal legislation; returns excerpts, IDs and citations.</li>
       <li><strong>get_document</strong> (Read a source document): bounded text of a case, law or CRA result, with continuation offsets and optional paragraph ranges.</li>
       <li><strong>get_cra_passages</strong> (Read CRA passages with context): a CRA search hit with the passages around it.</li>
