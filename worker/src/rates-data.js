@@ -39,7 +39,7 @@ export const RATES = {
    ],
    "business_limit": "500000",
    "notes": [
-    "The business limit is shared by associated corporations and shrinks with taxable capital over $10M (gone at $15M) and with passive (investment) income over $50,000 ($5 for each $1; gone at $150,000).",
+    "The business limit is shared by associated corporations and shrinks with taxable capital over $10M (gone at $50M; ITA 125(5.1), for taxation years beginning after April 6, 2022) and with passive (investment) income over $50,000 ($5 for each $1; gone at $150,000).",
     "Investment income of a CCPC: 38 2/3% federal, of which 10 2/3% is refundable; dividend refund 38 1/3% of taxable dividends paid."
    ]
   },
