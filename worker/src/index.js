@@ -109,6 +109,11 @@ export default {
     const url = new URL(request.url), research = new Research(new Index(env.DB), web, new Laws(env.DB));
     const pages = { '/': 'home', '/docs': 'docs', '/privacy': 'privacy', '/terms': 'terms', '/support': 'support' };
     if (url.pathname === '/mcp' || url.pathname === '/mcp/') {
+      // A person opening the address in a browser gets the how-to-connect page, not the protocol's 406 error.
+      // MCP clients always accept text/event-stream (GET) or POST, so they never reach this.
+      const accept = request.headers.get('accept') || '';
+      if ((request.method === 'GET' || request.method === 'HEAD') && accept.includes('text/html') && !accept.includes('text/event-stream'))
+        return html(render(pages['/docs'], { contact: env.SUPPORT_EMAIL || '', live: !!env.PUBLIC_URL }));
       if (!originAllowed(request.headers.get('origin'), env, url)) return jsonResponse({ jsonrpc: '2.0', error: { code: -32000, message: 'Origin not allowed' }, id: null }, 403);
       if (+(request.headers.get('content-length') || 0) > MAX_BODY) return jsonResponse({ jsonrpc: '2.0', error: { code: -32000, message: 'Request body too large' }, id: null }, 413);
       const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });

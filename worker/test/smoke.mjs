@@ -22,6 +22,10 @@ const ok = (label, extra = '') => console.log('ok  ', label, extra);
 const init = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'smoke', version: '1' } });
 assert.equal(init.status, 200); assert.equal(init.body.result.serverInfo.name, 'Acquill Canadian Tax'); assert.match(init.body.result.instructions, /Canadian public tax research/);
 ok('initialize', init.body.result.protocolVersion);
+{ const r = await fetch(BASE + '/mcp', { headers: { accept: 'text/html,application/xhtml+xml,*/*;q=0.8' } });
+  assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /text\/html/); assert.match(await r.text(), /tax\.acquill\.com\/mcp|\/mcp/);
+  const s = await fetch(BASE + '/mcp', { headers: { accept: 'text/event-stream' } }); assert.notEqual((s.headers.get('content-type') || ''), 'text/html; charset=utf-8');
+  ok('browser on /mcp gets the how-to page; MCP GET does not'); }
 
 const { body: { result: { tools } } } = await rpc('tools/list');
 assert.deepEqual(tools.map(t => t.name).sort(), ['check_coverage', 'get_cra_passages', 'get_cra_publication', 'get_document', 'get_legislation_section', 'search_tax', 'tax_rates']);
