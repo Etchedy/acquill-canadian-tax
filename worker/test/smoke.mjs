@@ -94,5 +94,7 @@ for (const [path, text] of [['/', 'Canadian tax sources'], ['/docs', 'Example pr
 assert.equal((await fetch(BASE + '/nope')).status, 404);
 const health = await (await fetch(BASE + '/health')).json(); assert.equal(health.status, 'ok'); assert.equal(health.cra_index.documents, coverage.cra.documents);
 assert.equal((await fetch(BASE + '/.well-known/openai-apps-challenge')).status, 404);
-ok('public pages, /health, domain check (404 until a token is set)');
+const registryAuth = await fetch(BASE + '/.well-known/mcp-registry-auth', { headers: { accept: 'text/plain', 'user-agent': 'mcp-registry/1.0' }, redirect: 'manual' });
+assert.equal(registryAuth.status, 200); assert.match(await registryAuth.text(), /^v=MCPv1; k=ed25519; p=[A-Za-z0-9+/]{43}=\n$/);
+ok('public pages, /health, domain checks (OpenAI 404 until a token is set; MCP Registry key served)');
 console.log('\nPASS', BASE);

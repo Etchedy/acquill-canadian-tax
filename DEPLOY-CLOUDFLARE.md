@@ -48,3 +48,13 @@ From `worker/`: `npm install`, then
 `npx wrangler d1 execute acquill-tax-cra-local --env local --local --file build/cra.sql`,
 `npm run dev`, and in another terminal `npm run smoke`. `test/compare_python.py` (run from the repo root with the
 Worker running) checks that the Worker extracts exactly the same text as the Python server from live pages.
+
+## Official MCP Registry
+
+Listed as `com.acquill.tax/canadian-tax` (https://registry.modelcontextprotocol.io/v0.1/servers?search=com.acquill.tax).
+The namespace is proved by HTTP: the Worker serves the public key at `/.well-known/mcp-registry-auth`. The private key
+is on Richard's PC in `%USERPROFILE%\.mcp-registry\` (never commit it). To publish a new version, bump `version` in
+`server.json`, then from the repo root:
+
+    mcp-publisher login http --domain tax.acquill.com --private-key-file %USERPROFILE%\.mcp-registry\tax.acquill.com.key.hex
+    mcp-publisher publish
