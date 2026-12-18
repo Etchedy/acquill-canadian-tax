@@ -5,6 +5,6 @@
   "description": "Canadian tax research with citations: CRA guidance, federal tax law, court decisions, dated rates.",
   "repository": { "url": "https://github.com/Etchedy/acquill-canadian-tax", "source": "github" },
   "websiteUrl": "https://tax.acquill.com",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "remotes": [ { "type": "streamable-http", "url": "https://tax.acquill.com/mcp" } ]
 }

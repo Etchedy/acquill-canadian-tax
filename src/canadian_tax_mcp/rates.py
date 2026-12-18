@@ -1,8 +1,8 @@
 """Dated Canadian tax rates for quick, exact answers (2026-12-04).
 
-Stored here: what is stable or changes on announced dates (federal and Ontario corporate rates, the business limit, CCA
-class rates, dividend gross-ups). Never stored: what changes often or has many conditions (accelerated CCA incentives,
-vehicle caps, other provinces): the answer names the page to read instead. Every stored figure carries the day it
+Stored here: what is stable or changes on announced dates (federal and every province's and territory's corporate rates
+and business limits, CCA class rates, dividend gross-ups). Never stored: what changes often or has many conditions
+(accelerated CCA incentives, vehicle caps, provincial credits): the answer names the page to read instead. Every stored figure carries the day it
 applies from, its source and the day it was last checked; a figure past CHECK_AFTER_DAYS or a year past COVERS_UNTIL
 comes back with look_up=True, so a change the table hasn't caught is read from the source (one get_cra_publication call).
 """
@@ -13,7 +13,7 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from . import freshness
 
-CHECKED = '2026-12-04'
+CHECKED = '2026-12-17'
 COVERS_UNTIL = '2027-12-31'      # year-ends after this: look the rates up
 CHECK_AFTER_DAYS = 180           # a table older than this: confirm with the source before relying on it
 
@@ -23,6 +23,16 @@ CRA_PROV = ('https://www.canada.ca/en/revenue-agency/services/tax/businesses/top
 CRA_CCA = ('https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/sole-proprietorships-partnerships/'
            'report-business-income-expenses/claiming-capital-cost-allowance/classes-depreciable-property.html')
 ON_BUDGET_2026 = 'https://budget.ontario.ca/2026/annex.html'
+_PROV = ('https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/corporations/'
+         'provincial-territorial-corporation-tax/')
+_TT = 'https://www.taxtips.ca/smallbusiness/corporatetax/corporate-tax-rates-'
+_DT1519 = 'https://www.deloitte.com/content/dam/Deloitte/ca/Documents/tax/ca-en-tax-2015-2019-Corporate-income-tax-rates_AODA.pdf'
+_DT1620 = 'https://www.deloitte.com/content/dam/Deloitte/ca/Documents/tax/ca-en-2016-2020-corporate-income-tax-rates-aoda.pdf'
+_QC2021 = 'https://forvismazars.com/ca/en/content/download/1042959/file/Mazars_2021-2022%20Qu%C3%A9bec%20Budget%20Summary.pdf'
+_QC2026 = 'https://cdn-contenu.quebec.ca/cdn-contenu/adm/min/finances/publications-adm/Bulletins/EN/BULEN_2026-3.pdf'
+_SK = 'https://saskatchewan.ca/business/taxes-licensing-and-reporting/provincial-taxes-policies-and-bulletins/corporation-income-tax'
+_AB = 'https://www.alberta.ca/about-tax-levy-rates-prescribed-interest-rates'
+_BC = 'https://www2.gov.bc.ca/gov/content/taxes/income-taxes/corporate/tax-rates'
 
 # (rate %, from, to or None, source). Rates are net of the federal abatement.
 CORPORATE = {
@@ -43,6 +53,109 @@ CORPORATE = {
         'business_limit': '500000',
         'notes': ['Ontario follows the federal taxable-capital grind but NOT the federal passive-income grind: a CCPC '
                   'can lose the federal small business rate on its income and still have the Ontario one.'],
+    },
+    # Other provinces and territories (2026-12-17): CRA's provincial pages, the provinces' own budget papers and
+    # bulletins, and Deloitte/TaxTips rate tables for the history. Stored from 2018; earlier years say look_up.
+    'NL': {
+        'small_business': [('3', '2018-01-01', '2023-12-31', _TT + '2018.htm'), ('2.5', '2024-01-01', '2025-12-31', _PROV + 'newfoundland-labrador-provincial-corporation-tax.html'),
+                           ('2', '2026-01-01', '2026-12-31', _PROV + 'newfoundland-labrador-provincial-corporation-tax.html'),
+                           ('1.5', '2027-01-01', '2027-12-31', _PROV + 'newfoundland-labrador-provincial-corporation-tax.html'),
+                           ('1', '2028-01-01', None, _PROV + 'newfoundland-labrador-provincial-corporation-tax.html')],
+        'general': [('15', '2016-01-01', None, _DT1519)],
+        'business_limit': '500000',
+        'notes': ['Scheduled small business cuts (CRA): 2.5% from 2024, 2% from 2026, 1.5% from 2027, 1% from 2028; prorated by days.',
+                  'No separate M&P rate since 2016 (15%). Same rates for the offshore area.'],
+    },
+    'PE': {
+        'small_business': [('4', '2018-01-01', '2018-12-31', _DT1519), ('3.5', '2019-01-01', '2019-12-31', _DT1519),
+                           ('3', '2020-01-01', '2020-12-31', _DT1620), ('2', '2021-01-01', '2021-12-31', _TT + '2021.htm'),
+                           ('1', '2022-01-01', None, _PROV + 'prince-edward-island-provincial-corporation-tax.html')],
+        'general': [('16', '2018-01-01', '2025-06-30', _PROV + 'prince-edward-island-provincial-corporation-tax.html'),
+                    ('15', '2025-07-01', None, _PROV + 'prince-edward-island-provincial-corporation-tax.html')],
+        'business_limit': '600000',
+        'business_limit_periods': [('500000', '2009-01-01', '2025-06-30', _PROV + 'prince-edward-island-provincial-corporation-tax.html'),
+                                   ('600000', '2025-07-01', None, _PROV + 'prince-edward-island-provincial-corporation-tax.html')],
+        'notes': ['Business limit $600,000 from July 1, 2025 (was $500,000): income between the federal $500,000 and $600,000 '
+                  'gets the PEI small business rate but the federal general rate.'],
+    },
+    'NS': {
+        'small_business': [('3', '2018-01-01', '2020-03-31', _TT + '2020.htm'), ('2.5', '2020-04-01', '2025-03-31', _TT + '2020.htm'),
+                           ('1.5', '2025-04-01', None, _PROV + 'nova-scotia-provincial-corporation-tax.html')],
+        'general': [('16', '2018-01-01', '2020-03-31', _TT + '2020.htm'), ('14', '2020-04-01', None, _TT + '2020.htm')],
+        'business_limit': '700000',
+        'business_limit_periods': [('500000', '2017-01-01', '2025-03-31', _DT1519),
+                                   ('700000', '2025-04-01', None, _PROV + 'nova-scotia-provincial-corporation-tax.html')],
+        'notes': ['Business limit $700,000 from April 1, 2025 (was $500,000): income between the federal $500,000 and $700,000 '
+                  'gets the NS small business rate but the federal general rate. Same rates for the offshore area.'],
+    },
+    'NB': {
+        'small_business': [('3', '2017-04-01', '2018-03-31', _DT1519), ('2.5', '2018-04-01', None, _DT1519)],
+        'general': [('14', '2016-04-01', None, _DT1519)],
+        'business_limit': '500000',
+        'notes': ['New Brunswick does NOT follow the federal passive-income grind (like Ontario): the NB small business '
+                  'rate can apply when the federal limit is ground down by investment income.'],
+    },
+    'QC': {
+        'small_business': [('8', '2018-01-01', '2018-03-27', _DT1519), ('7', '2018-03-28', '2018-12-31', _DT1519),
+                           ('6', '2019-01-01', '2019-12-31', _DT1519), ('5', '2020-01-01', '2020-12-31', _TT + '2020.htm'),
+                           ('4', '2021-01-01', '2021-03-25', _QC2021), ('3.2', '2021-03-26', '2026-04-29', _QC2021),
+                           ('2.2', '2026-04-30', None, _QC2026, 'year_start')],
+        'general': [('11.7', '2018-01-01', '2018-12-31', _DT1519), ('11.6', '2019-01-01', '2019-12-31', _DT1519),
+                    ('11.5', '2020-01-01', None, _QC2026)],
+        'business_limit': '500000',
+        'notes': ["Quebec's small business deduction needs 5,500 paid hours in the year (or the prior year with associated "
+                  'corporations; nil at 5,000 or fewer, linear between), or primary/manufacturing activity of 25% or more. '
+                  'Without it, income is taxed at 11.5%.',
+                  '2.2% applies to taxation years that BEGIN after April 29, 2026 (not prorated by days): a year that began '
+                  'on or before that day keeps 3.2% for the whole year.',
+                  'Revenu Quebec administers Quebec corporate tax (CO-17), not the CRA.'],
+    },
+    'MB': {
+        'small_business': [('0', '2018-01-01', None, _PROV + 'manitoba-provincial-corporation-tax.html')],
+        'general': [('12', '2018-01-01', None, _PROV + 'manitoba-provincial-corporation-tax.html')],
+        'business_limit': '500000',
+        'business_limit_periods': [('450000', '2016-01-01', '2018-12-31', _DT1519), ('500000', '2019-01-01', None, _DT1519)],
+        'notes': ['Manitoba small business rate 0%. Business limit $450,000 until 2018, $500,000 from 2019.'],
+    },
+    'SK': {
+        'small_business': [('2', '2018-01-01', '2020-09-30', _SK), ('0', '2020-10-01', '2023-06-30', _SK), ('1', '2023-07-01', None, _SK)],
+        'general': [('12', '2018-01-01', None, _SK)],
+        'business_limit': '600000',
+        'business_limit_periods': [('600000', '2018-01-01', None, _SK)],
+        'notes': ['Temporary 0% from Oct 1, 2020 to June 30, 2023; 1% since (made permanent in 2024-25).',
+                  'Business limit $600,000: income between the federal $500,000 and $600,000 gets 1% SK but the federal '
+                  'general rate. Manufacturing and processing profits get up to a 2-point reduction of the general rate.'],
+    },
+    'AB': {
+        'small_business': [('2', '2017-01-01', None, _AB)],
+        'general': [('12', '2015-07-01', '2019-06-30', _DT1519), ('11', '2019-07-01', '2019-12-31', _TT + '2019.htm'),
+                    ('10', '2020-01-01', '2020-06-30', _TT + '2020.htm'), ('8', '2020-07-01', None, _AB)],
+        'business_limit': '500000',
+        'notes': ['Alberta administers its own corporate tax (AT1 return), not the CRA.'],
+    },
+    'BC': {
+        'small_business': [('2', '2017-04-01', None, _BC)],
+        'general': [('12', '2018-01-01', None, _BC)],
+        'business_limit': '500000',
+        'notes': [],
+    },
+    'YT': {
+        'small_business': [('2', '2017-07-01', '2020-12-31', _DT1519), ('0', '2021-01-01', None, _PROV + 'yukon-territorial-corporation-tax.html')],
+        'general': [('12', '2017-07-01', None, _PROV + 'yukon-territorial-corporation-tax.html')],
+        'business_limit': '500000',
+        'notes': ['Manufacturing and processing profits taxed at 2.5% instead of 12% (Yukon M&P credit).'],
+    },
+    'NT': {
+        'small_business': [('4', '2018-01-01', '2020-12-31', _TT + '2020.htm'), ('2', '2021-01-01', None, _TT + '2021.htm')],
+        'general': [('11.5', '2018-01-01', None, _PROV + 'northwest-territories-territorial-corporation-tax.html')],
+        'business_limit': '500000',
+        'notes': [],
+    },
+    'NU': {
+        'small_business': [('4', '2018-01-01', '2019-06-30', _TT + '2019.htm'), ('3', '2019-07-01', None, _DT1620)],
+        'general': [('12', '2018-01-01', None, _PROV + 'nunavut-territorial-corporation-tax.html')],
+        'business_limit': '500000',
+        'notes': [],
     },
 }
 
@@ -83,7 +196,9 @@ LOOK_UP = {
     'prescribed_interest': {'what': 'prescribed interest rates (change every quarter: shareholder loans, taxable benefits, '
                                     'instalment interest)',
                             'page': 'https://www.canada.ca/en/revenue-agency/services/tax/prescribed-interest-rates.html'},
-    'province:XX': {'what': 'other provinces and territories (corporate)', 'page': CRA_CORP + ' (table of provincial rates)'},
+    'province:XX': {'what': "a province's credits, manufacturing and processing reductions and other special rates (the stored "
+                            'table has only the small business and general rates and business limits)',
+                    'page': CRA_PROV},
     'personal': {'what': 'personal tax brackets and credits (not saved: use the payroll tables)',
                  'page': 'tax_rates(topic="payroll") once the T4127 files are loaded, else '
                          'https://www.canada.ca/en/revenue-agency/services/tax/individuals/tax-rates-brackets.html'},
@@ -94,11 +209,24 @@ def _d(s):
     return dt.date.fromisoformat(s)
 
 
+def _by_year_start(periods, start):
+    """A period marked 'year_start' applies only to taxation years that begin on or after its first day (Quebec's 2.2%):
+    for a year that began before, the previous rate runs on to the end instead of being prorated."""
+    out = []
+    for p in periods:
+        if len(p) > 4 and p[4] == 'year_start' and start < _d(p[1]) and out:
+            prev = out.pop()
+            out.append((prev[0], prev[1], p[2], prev[3]))
+            continue
+        out.append(tuple(p[:4]))
+    return out
+
+
 def _prorate(periods, start, end):
     """Each period's share of the taxation year by days, and the day-weighted rate."""
     days = (end - start).days + 1
     parts, total = [], Decimal(0)
-    for rate, frm, to, src in periods:
+    for rate, frm, to, src in _by_year_start(periods, start):
         a, b = max(start, _d(frm)), min(end, _d(to) if to else end)
         if a > b:
             continue
@@ -170,6 +298,14 @@ def tax_rates(topic: str = 'corporate', province: str = 'ON', year_start: str = 
             out['why_look_up'].append(f'{prov or "the province"} is not stored: read {CRA_PROV}')
             continue
         entry = {'business_limit': data['business_limit'], 'notes': data['notes']}
+        limits = [p for p in data.get('business_limit_periods', []) if _d(p[1]) <= end and (not p[2] or _d(p[2]) >= start)]
+        if limits:
+            entry['business_limit'] = limits[-1][0]
+            if len(limits) > 1:
+                entry['business_limit_periods'] = [{'amount': a, 'from': f, 'to': t, 'source': u} for a, f, t, u in limits]
+                entry['business_limit_note'] = 'The business limit changed during this taxation year: prorate it by days unless the province says otherwise.'
+        elif data.get('business_limit_periods') and _d(data['business_limit_periods'][0][1]) > start:
+            entry['business_limit'] = None
         for kind in ('small_business', 'general'):
             parts, weighted, full = _prorate(data[kind], start, end)
             entry[kind] = {'rate_pct_for_the_year': weighted, 'periods': parts}

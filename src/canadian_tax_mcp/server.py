@@ -64,10 +64,12 @@ async def get_cra_passages(document_id: str,passage_index: int,count: int=3)->di
     return await research.cra_passages(document_id,passage_index,count)
 
 @tool('Read an official statutory section')
-async def get_legislation_section(act: Literal['income_tax_act','excise_tax_act'],section: str,start: int=0,max_chars: int=8000)->dict:
-    """Read the current English consolidated section from Justice Canada, including its subsections. Not a historical/as-of lookup.
-    Check commencement and application provisions before applying to a past tax year. Continue via start if truncated."""
-    try:return await research.legislation(act,section,start,max_chars)
+async def get_legislation_section(act: Literal['income_tax_act','excise_tax_act','income_tax_regulations'],section: str,start: int=0,max_chars: int=8000,as_of: str='')->dict:
+    """Read a section (with its subsections) of the Income Tax Act, Excise Tax Act or Income Tax Regulations, from Justice Canada's
+    consolidated XML (checked weekly). Schedules too: section "schedule II" (Regulations: CCA classes; ETA: V exempt, VI zero-rated).
+    as_of (YYYY-MM-DD) returns the wording from the last consolidation on or before that day (since early 2021); otherwise current.
+    Application provisions are not consolidated: check amendment_history for the tax year. Continue via start if truncated."""
+    try:return await research.legislation(act,section,start,max_chars,as_of)
     except UpstreamError as e:return {'status':'source_unavailable','detail':str(e)}
 
 @tool('Check source coverage and freshness')
@@ -115,7 +117,7 @@ async def save_tax_lookup(topic: str, finding: str, applies_to: str, sources: li
 
 @mcp.custom_route('/health',methods=['GET'])
 async def health(request):
-    return JSONResponse({'status':'ok','name':NAME,'version':'0.3.0','cra_index':research.index.coverage()})
+    return JSONResponse({'status':'ok','name':NAME,'version':'0.4.0','cra_index':research.index.coverage()})
 
 @mcp.custom_route('/',methods=['GET'])
 async def homepage(request):return HTMLResponse(render('home'))

@@ -1,6 +1,7 @@
 // tax_rates for the hosted copy: the same stored, dated table and the same answers as rates.py (topic corporate,
-// cca, dividends). The hosted copy does not download CRA's T4127 payroll files: topic payroll names the page to read.
-// The table's age is the freshness guard here: past CHECK_AFTER_DAYS every answer says look_up.
+// cca, dividends). `watch` is what the weekly GitHub job (scripts/weekly_check.py) wrote to D1: the CRA pages the
+// table came from (a page changed since the table was checked means look_up) and CRA's T4127 payroll tables per edition
+// (topic payroll: federal and provincial brackets and constants, other rates and amounts, CPP/QPP, EI).
 import { RATES } from './rates-data.js';
 import { InputError } from './research.js';
 
@@ -12,9 +13,20 @@ const d = s => {
 const iso = t => new Date(t).toISOString().slice(0, 10);
 const days = (a, b) => Math.round((b - a) / DAY) + 1;
 
+// A period marked 'year_start' applies only to taxation years that begin on or after its first day (Quebec's 2.2%): for
+// a year that began before, the previous rate runs on to the end instead of being prorated (same as rates.py).
+function byYearStart(periods, start) {
+  const out = [];
+  for (const p of periods) {
+    if (p[4] === 'year_start' && start < d(p[1]) && out.length) { const prev = out.pop(); out.push([prev[0], prev[1], p[2], prev[3]]); continue; }
+    out.push(p.slice(0, 4));
+  }
+  return out;
+}
+
 function prorate(periods, start, end) {
   const parts = [];
-  for (const [rate, from, to, source] of periods) {
+  for (const [rate, from, to, source] of byYearStart(periods, start)) {
     const a = Math.max(start, d(from)), b = Math.min(end, to ? d(to) : end);
     if (a > b) continue;
     parts.push({ rate_pct: rate, from: iso(a), to: iso(b), days: days(a, b), source });
@@ -33,12 +45,34 @@ function prorate(periods, start, end) {
   return [parts, rate, covered === days(start, end)];
 }
 
-export function taxRates(topic = 'corporate', province = 'ON', yearStart = '', yearEnd = '', today = new Date().toISOString().slice(0, 10)) {
+export function taxRates(topic = 'corporate', province = 'ON', yearStart = '', yearEnd = '', today = new Date().toISOString().slice(0, 10), watch = {}) {
   const out = { checked: RATES.CHECKED, look_up: false, why_look_up: [], always_look_up: RATES.LOOK_UP };
+  if (watch.pages) {
+    out.pages_last_checked = watch.pages_checked;
+    for (const p of watch.pages.pages || []) if (p.changed) {
+      out.look_up = true;
+      out.why_look_up.push(`${p.url} changed on ${p.modified} (the stored rates were checked against ${p.baseline}): confirm on the page`);
+    }
+  }
   if (topic === 'payroll') {
-    out.look_up = true;
-    out.why_look_up.push('the hosted service does not keep the T4127 payroll files: read ' + RATES.T4127);
-    out.payroll = null;
+    const day = yearEnd || today, editions = Object.keys(watch.t4127 || {}).sort(), usable = editions.filter(k => k <= day);
+    if (yearEnd) d(yearEnd);
+    if (!usable.length) {
+      out.look_up = true;
+      out.why_look_up.push('no T4127 payroll edition stored for that date: read ' + RATES.T4127);
+      out.payroll = null;
+      return out;
+    }
+    const e = watch.t4127[usable[usable.length - 1]], prov = (province || '').toUpperCase(), t = e.tables || {};
+    const rowsFor = (rows = [], keepHead = 2) => {
+      const keep = rows.slice(0, keepHead); let current = '';
+      for (const r of rows.slice(keepHead)) { current = r[0] || current; if (current === 'Federal' || current.toUpperCase() === prov) keep.push(r); }
+      return keep;
+    };
+    out.payroll = { edition_effective: e.edition_effective, source: e.source, newer_edition_kept: editions.filter(k => k > day),
+      brackets: rowsFor(t.rtsncmtrshldcnstnt), other_rates_and_amounts: rowsFor(t.thrrtsmnts), cpp_qpp: t['cpp-qpp-ttl'], ei: t.ei,
+      how_to_read: 'Table 8.1: A = income thresholds, R/V = federal/provincial rates, K/KP = constants (tax = rate x income - constant). Table 8.2: basic personal amounts and other credits.' };
+    if (prov === 'QC') out.payroll.note = e.note;
     return out;
   }
   if ((d(today) - d(RATES.CHECKED)) / DAY > RATES.CHECK_AFTER_DAYS) {
@@ -74,6 +108,14 @@ export function taxRates(topic = 'corporate', province = 'ON', yearStart = '', y
       continue;
     }
     const entry = { business_limit: data.business_limit, notes: data.notes };
+    const limits = (data.business_limit_periods || []).filter(([, f, t]) => d(f) <= end && (!t || d(t) >= start));
+    if (limits.length) {
+      entry.business_limit = limits[limits.length - 1][0];
+      if (limits.length > 1) {
+        entry.business_limit_periods = limits.map(([amount, from, to, source]) => ({ amount, from, to, source }));
+        entry.business_limit_note = 'The business limit changed during this taxation year: prorate it by days unless the province says otherwise.';
+      }
+    } else if (data.business_limit_periods?.length && d(data.business_limit_periods[0][1]) > start) entry.business_limit = null;
     for (const kind of ['small_business', 'general']) {
       const [parts, rate, full] = prorate(data[kind], start, end);
       entry[kind] = { rate_pct_for_the_year: rate, periods: parts };

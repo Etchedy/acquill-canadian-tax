@@ -88,7 +88,7 @@ class Web:
             return item[1], item[2]
         async with self.sem:
             async with httpx.AsyncClient(timeout=30, follow_redirects=False, transport=self.transport,
-                    headers={"User-Agent": "AcquillCanadianTaxMCP/0.1 (+public tax research)"}) as client:
+                    headers={"User-Agent": "AcquillCanadianTaxMCP/0.4 (+public tax research)", "Accept": "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8", "Accept-Language": "en-CA,en;q=0.9,fr-CA;q=0.8"}) as client:
                 for attempt in range(3):
                     try:
                         async with client.stream("GET", url, params=params) as r:

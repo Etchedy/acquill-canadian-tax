@@ -1,0 +1,79 @@
+# Weekly, on GitHub's servers (nothing runs on anyone's PC): brings tax.acquill.com's D1 database up to date.
+#  1. Tax law: when Justice Canada's XML (github.com/justicecanada/laws-lois-xml) for the Income Tax Act, Excise Tax Act
+#     or Income Tax Regulations changed, the changed sections are written as new dated wordings (scripts/laws_d1.py).
+#  2. Rates: the CRA pages the stored rates came from are date-checked; a changed page makes tax_rates say look_up and
+#     opens an issue here so rates.py gets updated. CRA's T4127 payroll tables are kept per edition (scripts/weekly_check.py).
+# Needs repository secrets CLOUDFLARE_API_TOKEN (D1 edit) and CLOUDFLARE_ACCOUNT_ID, like refresh-cra-index.yml.
+name: Weekly tax check
+on:
+  schedule:
+    - cron: '23 10 * * 1'   # Mondays 10:23 UTC
+  workflow_dispatch:
+    inputs:
+      history:
+        description: 'Rebuild every dated wording of the three laws since 2021 (one-off, about 2 minutes)'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: tax-d1
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install
+        run: |
+          pip install -e .
+          npm ci --prefix worker
+      - name: Make sure the tables exist
+        working-directory: worker
+        run: npx wrangler d1 execute acquill-tax-cra --remote --file schema.sql --yes > /dev/null
+      - name: Tax law - find what changed
+        id: laws
+        working-directory: worker
+        run: |
+          if [ "${{ inputs.history }}" = "true" ]; then
+            python ../scripts/laws_d1.py --history --out build/laws.sql
+          else
+            npx wrangler d1 execute acquill-tax-cra --remote --json --command "SELECT act, sha, earliest_consolidation FROM law_files" > ../files.json
+            npx wrangler d1 execute acquill-tax-cra --remote --json --command "SELECT act, section, in_force_from, in_force_to, hash FROM law_sections" > ../known.json
+            python ../scripts/laws_d1.py --files ../files.json --known ../known.json --out build/laws.sql
+          fi
+      - name: Tax law - write changes to D1
+        if: steps.laws.outputs.changed == 'true'
+        working-directory: worker
+        run: npx wrangler d1 execute acquill-tax-cra --remote --file build/laws.sql --yes > /dev/null
+      - name: Rate pages and payroll tables
+        id: rates
+        run: python scripts/weekly_check.py --out worker/build/weekly.sql
+      - name: Write the check to D1
+        working-directory: worker
+        run: npx wrangler d1 execute acquill-tax-cra --remote --file build/weekly.sql --yes > /dev/null
+      - name: Open an issue when a rate page changed
+        if: steps.rates.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PAGES: ${{ steps.rates.outputs.pages }}
+        run: |
+          title="A CRA rate page changed: check rates.py"
+          if [ -z "$(gh issue list --state open --search "$title in:title" --json number --jq '.[].number')" ]; then
+            printf 'The weekly check found CRA pages changed since the stored rates were checked. Until rates.py (and freshness.WATCHED) are updated, tax_rates tells the AI to look the rate up.\n\n%s\n' "$PAGES" > body.md
+            gh issue create --title "$title" --body-file body.md
+          fi
+      - name: Check the live service
+        run: curl -fsS https://tax.acquill.com/health
