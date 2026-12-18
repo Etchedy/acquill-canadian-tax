@@ -4,7 +4,7 @@ A free Canadian tax research connector (MCP server) by [Acquill](https://acquill
 
 A read-only remote MCP server for Canadian tax research. One HTTPS `/mcp` endpoint serves ChatGPT and Claude. No companion skill, model API key, CanLII key, or taxpayer account is required.
 
-This source release is implemented and locally tested. It has **not** been deployed, submitted to either directory, or approved for listing. See `HANDOFF.md` for the remaining release work.
+It is deployed at https://tax.acquill.com/mcp (Streamable HTTP, read-only, no sign-in). Releases are tagged `vX.Y.Z`; see GitHub Releases for what changed.
 
 ## What is implemented
 
