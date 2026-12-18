@@ -127,6 +127,10 @@ export default {
     // com.acquill.tax/* namespace, by fetching this public key. The private key stays on the publisher's machine.
     if (url.pathname === '/.well-known/mcp-registry-auth') return new Response('v=MCPv1; k=ed25519; p=ZVlYdWAXMm0VTYvG4z2iR9Ay9VkF9RThJJ6qsb4lH2c=\n',
       { headers: { 'content-type': 'text/plain; charset=utf-8' } });
+    // Glama (glama.ai) claims the listing by reading this token, at the root (the domain) and under /mcp (the endpoint).
+    // It is public by design and must stay in place: Glama re-checks it daily.
+    if (url.pathname === '/.well-known/glama.json' || url.pathname === '/mcp/.well-known/glama.json')
+      return Response.json({ $schema: 'https://glama.ai/mcp/schemas/connector.json', claim: 'glama_claim_K1UK5KF2LxbrkUc8u2Tz6FCdeU5TsRCo' });
     // Search engines and AI assistants: where the pages are, and a short plain-text summary (llms.txt) that links acquill.com.
     const base = String(env.PUBLIC_URL || url.origin).replace(/\/$/, '');
     const text = body => new Response(body, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
