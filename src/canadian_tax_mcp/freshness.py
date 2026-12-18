@@ -22,15 +22,25 @@ from pathlib import Path
 import httpx
 
 WEEK_S = 7 * 86400
-UA = {'User-Agent': 'Mozilla/5.0 (compatible; Acquill tax rates check)'}
+# canada.ca drops requests that carry no Accept/Accept-Language headers (seen 2026-12-17): send what a browser sends.
+UA = {'User-Agent': 'Mozilla/5.0 (compatible; Acquill tax rates check)', 'Accept': 'text/html,application/xhtml+xml,*/*;q=0.8',
+      'Accept-Language': 'en-CA,en;q=0.9,fr-CA;q=0.8'}
 CRA = 'https://www.canada.ca'
 T4127 = CRA + '/en/revenue-agency/services/forms-publications/payroll/t4127-payroll-deductions-formulas/t4127-{half}.html'
 
-# Pages the stored table was taken from, with the date modified each showed when the table was checked.
+# Pages the stored table was taken from, with the date modified each showed when the table was checked (2026-12-17).
+_PROV = 'https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/corporations/provincial-territorial-corporation-tax/'
 WATCHED = {
     'https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/corporations/corporation-tax-rates.html': '2026-10-21',
     'https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/corporations/provincial-territorial-corporation-tax.html': '2026-10-28',
     'https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/sole-proprietorships-partnerships/report-business-income-expenses/claiming-capital-cost-allowance/classes-depreciable-property.html': '2026-08-31',
+    _PROV + 'ontario-provincial-corporation-tax.html': '2026-10-20',
+    **{_PROV + page: '2026-10-28' for page in (
+        'british-columbia-provincial-corporation-tax.html', 'manitoba-provincial-corporation-tax.html',
+        'new-brunswick-provincial-corporation-tax.html', 'newfoundland-labrador-provincial-corporation-tax.html',
+        'northwest-territories-territorial-corporation-tax.html', 'nova-scotia-provincial-corporation-tax.html',
+        'nunavut-territorial-corporation-tax.html', 'prince-edward-island-provincial-corporation-tax.html',
+        'saskatchewan-provincial-corporation-tax.html', 'yukon-territorial-corporation-tax.html')},
 }
 
 
@@ -206,6 +216,13 @@ def payroll_tables(province: str = '', on: str = '') -> dict:
                 if current == 'Federal' or current.upper() == (province or '').upper():
                     keep.append(r)
             out['brackets'] = keep
+        elif name.startswith('thrrtsmnts'):  # Table 8.2: basic personal amounts and other credits
+            keep, current = rows[:2], ''
+            for r in rows[2:]:
+                current = r[0] or current
+                if current == 'Federal' or current.upper() == (province or '').upper():
+                    keep.append(r)
+            out['other_rates_and_amounts'] = keep
         elif name.startswith(('cpp-qpp-ttl', 'ei-')):
             out[name.split('-0')[0]] = rows
     return out

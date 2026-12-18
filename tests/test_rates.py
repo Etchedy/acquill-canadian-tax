@@ -29,11 +29,27 @@ class Rates(unittest.TestCase):
         self.assertEqual(r['ON']['general']['rate_pct_for_the_year'], '11.500')
         self.assertEqual(r['federal']['general']['rate_pct_for_the_year'], '15.000')
 
-    def test_other_province_and_late_years_say_look_it_up(self):
-        r = rates('corporate', 'BC', '', '2028-06-30', today='2026-12-04')
+    def test_late_years_say_look_it_up(self):
+        r = rates('corporate', 'BC', '', '2028-06-30', today='2026-12-17')
         self.assertTrue(r['look_up'])
-        self.assertTrue(any('BC' in w for w in r['why_look_up']))
         self.assertTrue(any('2027-12-31' in w for w in r['why_look_up']))
+
+    def test_every_province_is_stored(self):
+        for prov in ('NL', 'PE', 'NS', 'NB', 'QC', 'ON', 'MB', 'SK', 'AB', 'BC', 'YT', 'NT', 'NU'):
+            r = rates('corporate', prov, '', '2026-12-31', today='2026-12-17')
+            self.assertFalse(r['look_up'], (prov, r['why_look_up']))
+            self.assertIsNotNone(r[prov]['small_business']['rate_pct_for_the_year'])
+        self.assertTrue(rates('corporate', 'XX', '', '2026-12-31', today='2026-12-17')['look_up'])
+
+    def test_quebec_cut_goes_by_when_the_year_starts(self):
+        self.assertEqual(rates('corporate', 'QC', '2026-01-01', '2026-12-31', today='2026-12-17')['QC']['small_business']['rate_pct_for_the_year'], '3.200')
+        self.assertEqual(rates('corporate', 'QC', '2026-05-01', '2027-04-30', today='2026-12-17')['QC']['small_business']['rate_pct_for_the_year'], '2.200')
+
+    def test_mid_year_changes_elsewhere_are_prorated(self):
+        pe = rates('corporate', 'PE', '', '2025-12-31', today='2026-12-17')['PE']
+        self.assertEqual(pe['general']['rate_pct_for_the_year'], '15.496')
+        self.assertEqual([p['amount'] for p in pe['business_limit_periods']], ['500000', '600000'])
+        self.assertEqual(rates('corporate', 'SK', '', '2023-12-31', today='2026-12-17')['SK']['small_business']['rate_pct_for_the_year'], '0.504')
 
     def test_old_table_says_confirm_with_the_source(self):
         self.assertTrue(rates('corporate', 'ON', '', '2026-12-31', today='2027-09-01')['look_up'])

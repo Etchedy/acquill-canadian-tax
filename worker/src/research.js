@@ -4,14 +4,33 @@
 import { htmlDocument, clean } from './html.js';
 
 export const NAME = 'Acquill Canadian Tax';
-export const VERSION = '0.3.0';
+export const VERSION = '0.4.0';
 const ALIASES = { cca: 'capital cost allowance', itc: 'input tax credit', ccpc: 'Canadian controlled private corporation', gaar: 'general anti avoidance rule', hst: 'harmonized sales tax', gst: 'goods and services tax' };
-const ALLOWED = new Set(['www.canada.ca', 'laws-lois.justice.gc.ca', 'api.a2aj.ca']);
+const ALLOWED = new Set(['www.canada.ca', 'api.a2aj.ca']);
+// Federal tax law loaded into D1 from Justice Canada's XML on GitHub (scripts/laws_d1.py). The Justice Laws pages
+// themselves sit behind a browser check since December 2026, so they are linked for people, never fetched.
+export const LAWS = {
+  income_tax_act: { title: 'Income Tax Act', page: 'https://laws-lois.justice.gc.ca/eng/acts/I-3.3/', xml: 'eng/acts/I-3.3.xml', a2aj: 'RSC 1985, c 1 (5th Supp)' },
+  excise_tax_act: { title: 'Excise Tax Act', page: 'https://laws-lois.justice.gc.ca/eng/acts/E-15/', xml: 'eng/acts/E-15.xml', a2aj: 'RSC 1985, c E-15' },
+  income_tax_regulations: { title: 'Income Tax Regulations', page: 'https://laws-lois.justice.gc.ca/eng/regulations/C.R.C.,_c._945/',
+    xml: 'eng/regulations/C.R.C.,_c._945.xml', a2aj: 'CRC, c 945' },
+};
+const LAW_LICENCE = 'Open Government Licence - Canada (https://open.canada.ca/en/open-government-licence-canada); source: Department of Justice Canada, github.com/justicecanada/laws-lois-xml';
+const lawLabel = key => key.startsWith('schedule') ? ('Schedule ' + key.slice(9).toUpperCase()).trim() : 's. ' + key;
+export function lawSection(section) {
+  const s = String(section ?? '').trim();
+  if (/^\d{1,4}(?:\.\d{1,4})?$/.test(s)) return s;
+  const m = /^schedule(?:[\s-]*([ivxlc]+(?:\.\d{1,2})?))?$/i.exec(s);
+  if (m) return 'schedule' + (m[1] ? '-' + m[1].toLowerCase() : '');
+  return null;
+}
 const STOP = new Set(['the', 'a', 'of', 'for', 'and', 'is', 'what', 'how', 'to', 'in']);
 const MAX_BYTES = 5_000_000;
-const USER_AGENT = 'AcquillCanadianTaxMCP/0.2 (+public tax research)';
-// canada.ca answers a request without an Accept header from Cloudflare's network with HTTP 520 (checked 2026-12-04).
+const USER_AGENT = 'AcquillCanadianTaxMCP/0.4 (+https://tax.acquill.com)';
+// canada.ca answers requests from Cloudflare's network with HTTP 520 unless they look like a normal client: an Accept
+// header (checked 2026-12-04), and since mid-December 2026 also Accept-Encoding and Accept-Language (checked 2026-12-17).
 const ACCEPT = 'text/html,application/xhtml+xml,application/xml;q=0.9,application/json;q=0.9,*/*;q=0.8';
+const HEADERS = { 'User-Agent': USER_AGENT, Accept: ACCEPT, 'Accept-Language': 'en-CA,en;q=0.9,fr-CA;q=0.8', 'Accept-Encoding': 'gzip, deflate, br' };
 
 export class InputError extends Error {}
 export class UpstreamError extends Error {}
@@ -83,7 +102,7 @@ export class Web {
     for (let attempt = 0; attempt < 3; attempt++) {
       let r;
       try {
-        r = await this.fetcher(key, { redirect: 'manual', headers: { 'User-Agent': USER_AGENT, Accept: ACCEPT }, signal: AbortSignal.timeout(30000), cf: { cacheTtl: ttl, cacheEverything: true } });
+        r = await this.fetcher(key, { redirect: 'manual', headers: HEADERS, signal: AbortSignal.timeout(30000), cf: { cacheTtl: ttl, cacheEverything: true } });
       } catch (e) {
         console.warn('upstream fetch failed', u.hostname, String(e?.message || e));
         if (attempt < 2) { await sleep((attempt + 1) * 1000); continue; }
@@ -152,6 +171,58 @@ export class Index {
   }
 }
 
+// Federal tax law in D1 (schema.sql: law_files, law_sections, law_parts, law_search).
+export class Laws {
+  constructor(db) { this.db = db; }
+  async files() {
+    const { results } = await this.db.prepare('SELECT act, sha, consolidated, last_amended, checked, earliest_consolidation, sections FROM law_files').all();
+    return Object.fromEntries(results.map(r => [r.act, r]));
+  }
+  async section(act, section, asOf = '') {
+    const sql = 'SELECT act, section, in_force_from, in_force_to, consolidated, heading, marginal_note, history, repealed FROM law_sections WHERE act=? AND section=? AND '
+      + (asOf ? 'in_force_from<=? AND (in_force_to IS NULL OR in_force_to>?) ORDER BY in_force_from DESC LIMIT 1' : 'in_force_to IS NULL LIMIT 1');
+    const row = await (asOf ? this.db.prepare(sql).bind(act, section, asOf, asOf) : this.db.prepare(sql).bind(act, section)).first();
+    if (!row) return null;
+    const { results } = await this.db.prepare('SELECT text FROM law_parts WHERE act=? AND section=? AND in_force_from=? ORDER BY part').bind(act, section, row.in_force_from).all();
+    return { ...row, text: results.map(r => r.text).join('') };
+  }
+  async versions(act, section) {
+    const { results } = await this.db.prepare('SELECT in_force_from, in_force_to FROM law_sections WHERE act=? AND section=? ORDER BY in_force_from').bind(act, section).all();
+    return results;
+  }
+  async search(query, limit = 5) {
+    const words = (query.match(/[\p{L}\p{M}\p{N}]+/gu) || []).filter(w => !STOP.has(w.toLowerCase()));
+    if (!words.length) return [];
+    const terms = words.slice(0, 30).map(w => '"' + w + '"');
+    const sql = `SELECT s.act, s.section, s.marginal_note, s.heading, s.in_force_from, s.consolidated, p.text, bm25(law_search) AS rank
+      FROM law_search JOIN law_parts p ON p.rowid = law_search.rowid
+      JOIN law_sections s ON s.act = p.act AND s.section = p.section AND s.in_force_from = p.in_force_from
+      WHERE law_search MATCH ? AND s.in_force_to IS NULL ORDER BY rank LIMIT 40`;
+    let rows = (await this.db.prepare(sql).bind(terms.join(' AND ')).all()).results;
+    if (new Set(rows.map(r => r.act + r.section)).size < limit) {
+      const more = (await this.db.prepare(sql).bind(terms.join(' OR ')).all()).results;
+      more.sort((a, b) => (matched(words, b.text) - matched(words, a.text)) || (a.rank - b.rank));
+      rows = rows.concat(more);
+    }
+    const seen = new Set(), out = [];
+    for (const r of rows) {
+      const key = r.act + '/' + r.section;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const low = r.text.toLowerCase(), at = Math.max(0, ...[low.indexOf(words[0].toLowerCase())].filter(i => i >= 0).map(i => i - 250));
+      out.push({ id: 'law:' + key, citation: `${LAWS[r.act].title}, ${lawLabel(r.section)}`,
+        title: r.marginal_note || r.heading, part_of: r.heading, source_url: lawUrl(r.act, r.section), source_type: 'legislation',
+        in_force_from: r.in_force_from, consolidation: r.consolidated, matched_words: `${matched(words, r.text)}/${words.length}`,
+        excerpt: r.text.slice(at, at + 700), copy_status: 'unofficial copy of Justice Canada consolidated XML' });
+      if (out.length >= limit) break;
+    }
+    return out;
+  }
+}
+export function lawUrl(act, section) {
+  return LAWS[act].page + (section.startsWith('schedule') ? 'FullText.html' : `section-${section}.html`);
+}
+
 // How many of the query words a passage holds (plural-insensitive, whole-word prefix); same rule as core.py.
 function matched(words, text) {
   const low = text.toLowerCase();
@@ -162,7 +233,7 @@ function matched(words, text) {
 }
 
 export class Research {
-  constructor(index, web = new Web()) { this.index = index; this.web = web; }
+  constructor(index, web = new Web(), laws = null) { this.index = index; this.web = web; this.laws = laws; }
 
   async a2aj(path, params) {
     const [raw, retrieved] = await this.web.get('https://api.a2aj.ca/' + path, params);
@@ -193,6 +264,14 @@ export class Research {
         return { source: kind, status: hits.length ? 'ok' : (coverage.documents ? 'no_matches' : 'index_empty'), query_used: q, results: hits, coverage,
           next_offset: hits.length === limit ? offset + limit : null };
       }
+      // Tax law by section from the loaded Justice Canada XML first (English, current wording, no date filters).
+      let local = [];
+      if (kind === 'legislation' && this.laws && language === 'en' && !startDate && !endDate && !(source === kind && datasets)) {
+        try { local = await this.laws.search(mode === 'thorough' ? expanded(query) : query, limit); }
+        catch (e) { console.warn('law search unavailable', String(e?.message || e)); }
+      }
+      if (local.length >= limit)
+        return { source: kind, status: 'ok', results: local, coverage: 'Income Tax Act, Excise Tax Act and Income Tax Regulations by section (current consolidation); other federal laws through A2AJ with datasets or a narrower query.' };
       try {
         const dtype = kind === 'cases' ? 'cases' : 'laws';
         let filters = source === kind ? datasets : '';
@@ -217,11 +296,13 @@ export class Research {
               upstream_license: r.upstream_license, copy_status: 'unofficial A2AJ copy', subsequent_treatment: 'not verified' });
           }
         }
-        return { source: kind, status: results.length ? 'ok' : 'no_matches', queries_used: queries, datasets: filters, results: results.slice(0, limit),
+        const merged = local.concat(results).slice(0, limit);
+        return { source: kind, status: merged.length ? 'ok' : 'no_matches', queries_used: queries, datasets: filters, results: merged,
           date_filter_meaning: 'document date; not tax year or legal effective date',
           more_results: 'Narrow query, date range or dataset; upstream search does not expose pagination.' };
       } catch (e) {
-        if (e instanceof UpstreamError) return { source: kind, status: 'source_unavailable', results: [], detail: e.message };
+        if (e instanceof UpstreamError) return local.length ? { source: kind, status: 'ok', results: local, detail: 'A2AJ unavailable: ' + e.message }
+          : { source: kind, status: 'source_unavailable', results: [], detail: e.message };
         throw e;
       }
     };
@@ -246,6 +327,11 @@ export class Research {
       const text = r.blocks.map((b, i) => `[passage ${i}] ${b}`).join('\n\n');
       return { status: 'ok', document_id: documentId, title: r.title, source_url: r.url, source_type: 'CRA interpretation',
         publication_modified: r.modified, retrieved_at: r.retrieved, ...window(text, start, maxChars) };
+    }
+    const local = /^law:(income_tax_act|excise_tax_act|income_tax_regulations)\/(.+)$/.exec(documentId);
+    if (local) {
+      if (paragraphStart != null) throw new InputError('Paragraph ranges apply only to judgments');
+      return { document_id: documentId, ...await this.legislation(local[1], local[2], start, maxChars) };
     }
     if (!documentId.startsWith('case:') && !documentId.startsWith('law:')) throw new InputError('Use an exact ID returned by search: cra:, case: or law:');
     const dtype = documentId.startsWith('case:') ? 'cases' : 'laws';
@@ -286,18 +372,47 @@ export class Research {
       ...window(selected, start, 16000) };
   }
 
-  async legislation(act, section, start = 0, maxChars = 8000) {
+  async legislation(act, section, start = 0, maxChars = 8000, asOf = '') {
     window('', start, maxChars);
-    const codes = { income_tax_act: 'I-3.3', excise_tax_act: 'E-15' };
-    if (!(act in codes) || !/^\d{1,4}(?:\.\d{1,4})?$/.test(section))
-      throw new InputError('Choose income_tax_act or excise_tax_act and a section number such as 20 or 247. Subsections are included within their section.');
-    const url = `https://laws-lois.justice.gc.ca/eng/acts/${codes[act]}/section-${section}.html`;
-    const [raw, retrieved] = await this.web.get(url, null, 1800);
-    const { title, modified, blocks } = await htmlDocument(raw);
-    return { status: 'ok', title, section, source_url: url, source_type: 'legislation', copy_status: 'unofficial extracted reproduction of Justice Canada text',
-      retrieved_at: retrieved, publication_modified: modified, version: 'current consolidation', effective_date_verified: false,
+    const key = lawSection(section);
+    if (!(act in LAWS) || !key)
+      throw new InputError('Choose income_tax_act, excise_tax_act or income_tax_regulations and a section number such as 20, 125 or 1100 (or "schedule II"). Subsections are included within their section.');
+    if (asOf) validateDates(asOf, '');
+    const law = LAWS[act];
+    let files = {};
+    try { files = this.laws ? await this.laws.files() : {}; } catch (e) { console.warn('law tables unavailable', String(e?.message || e)); }
+    const file = files[act];
+    if (file) {
+      const r = await this.laws.section(act, key, asOf);
+      if (!r) {
+        const versions = await this.laws.versions(act, key);
+        if (!versions.length) return { status: 'not_found', act, section: key, detail: `No ${key} in the ${law.title} (consolidation of ${file.consolidated}), current or since ${file.earliest_consolidation}.` };
+        return { status: 'not_available_for_date', act, section: key, as_of: asOf, versions_stored: versions,
+          detail: `Stored wordings start with the consolidation of ${file.earliest_consolidation}; for earlier dates read the amending Acts or the point-in-time text at ${law.page}.` };
+      }
+      return { status: 'ok', title: `${law.title}, ${lawLabel(key)}${r.marginal_note ? ' - ' + r.marginal_note : ''}`,
+        act, section: key, part_of: r.heading, source_url: lawUrl(act, key),
+        source_xml: `https://github.com/justicecanada/laws-lois-xml/blob/${file.sha}/${law.xml}`, source_type: 'legislation',
+        copy_status: 'unofficial reproduction of the Justice Canada consolidated XML', licence: LAW_LICENCE,
+        version: asOf ? `wording in force on ${asOf}` : 'current consolidation',
+        in_force_from: r.in_force_from, in_force_to: r.in_force_to, repealed: !!r.repealed,
+        consolidation: file.consolidated, retrieved_at: file.checked, publication_modified: file.consolidated,
+        amendment_history: r.history || null, effective_date_verified: false,
+        historical_warning: 'Consolidated text without application provisions: an amendment can apply to tax years before its in-force date (or later). Check the amending Act (amendment_history) for the tax year in question.',
+        ...window(r.text, start, maxChars) };
+    }
+    // Not loaded yet (or the database is unavailable): A2AJ's copy of the same Justice Canada XML, current text only.
+    if (asOf) return { status: 'source_unavailable', detail: 'Dated wordings are not loaded yet; ask without as_of for the current text.' };
+    const [rows, retrieved] = await this.a2aj('fetch', { doc_type: 'laws', citation: law.a2aj, section: key, start_char: start, end_char: start + maxChars });
+    const r = rows[0];
+    if (!r || !r.unofficial_text_en) return { status: 'not_found', act, section: key };
+    const text = r.unofficial_text_en;
+    return { status: 'ok', title: `${law.title}, ${lawLabel(key)}`, act, section: key, source_url: lawUrl(act, key), source_type: 'legislation',
+      copy_status: 'unofficial A2AJ copy of the Justice Canada XML', upstream_license: r.upstream_license, retrieved_at: retrieved,
+      collected_at: r.scraped_timestamp_en, version: 'current consolidation', effective_date_verified: false,
       historical_warning: 'Current consolidated text; verify commencement and application provisions for the relevant tax year.',
-      ...window(blocks.join('\n\n'), start, maxChars) };
+      text, start_char: start, end_char: start + text.length, truncated: text.length >= maxChars,
+      next_start_char: text.length >= maxChars ? start + maxChars : null };
   }
 
   async craUrl(url, start = 0, maxChars = 6000) {
@@ -310,8 +425,28 @@ export class Research {
       coverage_note: 'Direct public HTML retrieval; not necessarily present in the search index.', ...window(blocks.join('\n\n'), start, maxChars) };
   }
 
+  // What the weekly check wrote to D1 (scripts/weekly_check.py); empty when the table isn't there yet.
+  async watch() {
+    try {
+      const { results } = await this.index.db.prepare("SELECT key, value, checked FROM watch WHERE key='pages' OR key LIKE 't4127:%'").all();
+      const out = { t4127: {} };
+      for (const r of results) {
+        if (r.key === 'pages') { out.pages = JSON.parse(r.value); out.pages_checked = r.checked; }
+        else out.t4127[r.key.slice(6)] = JSON.parse(r.value);
+      }
+      return out;
+    } catch (e) { console.warn('watch table unavailable', String(e?.message || e)); return {}; }
+  }
+
   async coverage() {
     const out = { cra: await this.index.coverage(), checked_at: now() };
+    try {
+      const files = this.laws ? await this.laws.files() : {};
+      out.tax_law = Object.keys(files).length ? { status: 'ok', source: 'Justice Canada consolidated XML (github.com/justicecanada/laws-lois-xml), checked weekly',
+        acts: Object.fromEntries(Object.entries(files).map(([k, f]) => [k, { title: LAWS[k]?.title, consolidation: f.consolidated, last_amended: f.last_amended,
+          sections: f.sections, dated_wordings_since: f.earliest_consolidation, checked: f.checked }])) }
+        : { status: 'not_loaded', detail: 'Sections are read from A2AJ until the law tables are loaded.' };
+    } catch (e) { out.tax_law = { status: 'source_unavailable', detail: String(e?.message || e) }; }
     for (const dtype of ['cases', 'laws']) {
       try {
         const [rows, retrieved] = await this.a2aj('coverage', { doc_type: dtype });

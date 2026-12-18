@@ -23,3 +23,52 @@ END;
 CREATE TRIGGER IF NOT EXISTS blocks_ad AFTER DELETE ON blocks BEGIN
   INSERT INTO passages(passages, rowid, title, text) VALUES ('delete', old.id, old.title, old.text);
 END;
+
+-- Federal tax law (Income Tax Act, Excise Tax Act, Income Tax Regulations) from Justice Canada's XML on GitHub, loaded
+-- by scripts/laws_d1.py. One row per section wording: in_force_from is when it came into force, in_force_to when a
+-- newer wording replaced it (NULL = current). The text is in law_parts (split under D1's statement limit).
+CREATE TABLE IF NOT EXISTS law_files (
+  act TEXT PRIMARY KEY,
+  sha TEXT,
+  consolidated TEXT,
+  last_amended TEXT,
+  checked TEXT,
+  earliest_consolidation TEXT,
+  sections INTEGER
+);
+CREATE TABLE IF NOT EXISTS law_sections (
+  act TEXT NOT NULL,
+  section TEXT NOT NULL,
+  in_force_from TEXT NOT NULL,
+  in_force_to TEXT,
+  consolidated TEXT,
+  heading TEXT,
+  marginal_note TEXT,
+  history TEXT,
+  repealed INTEGER,
+  hash TEXT,
+  parts INTEGER,
+  PRIMARY KEY (act, section, in_force_from)
+);
+CREATE TABLE IF NOT EXISTS law_parts (
+  act TEXT NOT NULL,
+  section TEXT NOT NULL,
+  in_force_from TEXT NOT NULL,
+  part INTEGER NOT NULL,
+  text TEXT NOT NULL,
+  UNIQUE (act, section, in_force_from, part)
+);
+CREATE VIRTUAL TABLE IF NOT EXISTS law_search USING fts5(text, content='law_parts', content_rowid='rowid', tokenize='unicode61');
+CREATE TRIGGER IF NOT EXISTS law_parts_ai AFTER INSERT ON law_parts BEGIN
+  INSERT INTO law_search(rowid, text) VALUES (new.rowid, new.text);
+END;
+CREATE TRIGGER IF NOT EXISTS law_parts_ad AFTER DELETE ON law_parts BEGIN
+  INSERT INTO law_search(law_search, rowid, text) VALUES ('delete', old.rowid, old.text);
+END;
+
+-- What the weekly check found: CRA pages the stored rates came from (date modified), and the T4127 payroll tables.
+CREATE TABLE IF NOT EXISTS watch (
+  key TEXT PRIMARY KEY,
+  value TEXT,
+  checked TEXT
+);

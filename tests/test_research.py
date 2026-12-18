@@ -96,12 +96,47 @@ async def test_bad_range_and_dates(index):
     with pytest.raises(ValueError):await s.document('case:x',paragraph_start=3,paragraph_end=1)
     with pytest.raises(ValueError):await s.search('interest',source='cases',offset=2)
 
-async def test_official_section_and_version(index):
+XML = b"""<?xml version="1.0" encoding="utf-8"?><Statute xmlns:lims="http://justice.gc.ca/lims" lims:current-date="2026-11-12"
+ lims:lastAmendedDate="2026-06-18"><Identification><ShortTitle>Income Tax Act</ShortTitle></Identification><Body>
+<Heading level="1"><Label>PART I</Label><TitleText>Income Tax</TitleText></Heading>
+<Section lims:lastAmendedDate="2024-06-20"><MarginalNote>Deductions permitted</MarginalNote><Label>20</Label>
+<Subsection><Label>(1)</Label><Text>Notwithstanding paragraphs 18(1)(a), there may be deducted</Text>
+<Paragraph><MarginalNote>Capital cost of property</MarginalNote><Label>(a)</Label><Text>such part of the capital cost as is allowed by regulation;</Text></Paragraph>
+</Subsection><HistoricalNote><HistoricalNoteSubItem>2024, c. 15, s. 9</HistoricalNoteSubItem></HistoricalNote></Section>
+</Body></Statute>"""
+
+
+def test_law_xml_is_split_into_sections():
+    from canadian_tax_mcp import laws
+    meta = laws.parse(XML)
+    assert meta['title'] == 'Income Tax Act' and meta['consolidated'] == '2026-11-12'
+    sec = meta['sections'][0]
+    assert sec['section'] == '20' and sec['in_force_from'] == '2024-06-20' and sec['heading'] == 'PART I - Income Tax'
+    assert sec['text'].splitlines()[:3] == ['[Deductions permitted]', '20', '  (1) Notwithstanding paragraphs 18(1)(a), there may be deducted']
+    assert '    (a) such part of the capital cost as is allowed by regulation;' in sec['text'] and sec['history'] == '2024, c. 15, s. 9'
+
+
+async def test_official_section_and_version(index, monkeypatch):
+    from canadian_tax_mcp import laws
+    meta = laws.parse(XML); meta['by_section'] = {s['section']: s for s in meta['sections']}
+    monkeypatch.setattr(laws, 'load', lambda act, as_of='': (meta, 'abc123', ''))
+    r=await Research(index,client(lambda r: httpx.Response(500))).legislation('income_tax_act','20')
+    assert r['status']=='ok' and r['version']=='consolidation of 2026-11-12' and not r['effective_date_verified']
+    assert r['source_url']=='https://laws-lois.justice.gc.ca/eng/acts/I-3.3/section-20.html' and 'abc123' in r['source_xml']
+    assert (await Research(index).legislation('income_tax_act','21'))['status']=='not_found'
+    with pytest.raises(ValueError):await Research(index).legislation('income_tax_act','20; drop')
+
+
+async def test_section_falls_back_to_a2aj(index, monkeypatch):
+    from canadian_tax_mcp import laws
+    def offline(act, as_of=''): raise OSError('offline')
+    monkeypatch.setattr(laws, 'load', offline)
     seen=[]
-    def handler(r):seen.append(str(r.url));return httpx.Response(200,text='<main><h1>Income Tax Act</h1><p>20 (1) Text</p></main>')
+    def handler(r):seen.append(str(r.url));return httpx.Response(200,json={'results':[{'unofficial_text_en':'(1) Text','upstream_license':'OGL'}]})
     r=await Research(index,client(handler)).legislation('income_tax_act','20')
-    assert seen==['https://laws-lois.justice.gc.ca/eng/acts/I-3.3/section-20.html']
-    assert r['version']=='current consolidation' and not r['effective_date_verified']
+    assert r['status']=='ok' and 'A2AJ' in r['copy_status'] and 'api.a2aj.ca/fetch' in seen[0] and 'section=20' in seen[0]
+    assert (await Research(index,client(handler)).legislation('income_tax_act','20',as_of='2022-01-01'))['status']=='source_unavailable'
+
 
 async def test_cra_context(index):
     ident=index.put('https://www.canada.ca/en/revenue-agency/test.html','Title',None,['a','b','c','d'])

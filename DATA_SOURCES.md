@@ -3,7 +3,7 @@
 | Source | Interface | Use |
 | --- | --- | --- |
 | CRA | Canada.ca public HTML; crawler seeds in `ingest.py` | Local full-text index of selected English guidance |
-| Justice Canada | `https://laws-lois.justice.gc.ca/eng/acts/I-3.3/section-20.html` and analogous sections | Official current ITA/ETA section lookup |
+| Justice Canada | Consolidated XML at `https://github.com/justicecanada/laws-lois-xml` (Open Government Licence - Canada): `eng/acts/I-3.3.xml`, `eng/acts/E-15.xml`, `eng/regulations/C.R.C.,_c._945.xml`, with the file history since 2021 | ITA/ETA/Regulations sections, current and dated (the Justice Laws website itself sits behind a browser check since December 2026 and is only linked) |
 | A2AJ | `https://api.a2aj.ca/openapi.json` | `/search`, `/fetch`, `/coverage` for cases and federal laws |
 
 The A2AJ API supplies the case data directly; this connector does not scrape CanLII or require a CanLII API key. The A2AJ API is used as a data dependency rather than nesting another MCP server. Its documented search API has no offset; this server does not invent one.

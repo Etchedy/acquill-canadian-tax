@@ -12,9 +12,9 @@ This source release is implemented and locally tested. It has **not** been deplo
 | `get_document` | Retrieves a selected result with character continuation; judgments support numbered paragraphs plus adjacent context when numbering is available. |
 | `get_cra_passages` | Retrieves CRA passage blocks with surrounding context. |
 | `get_cra_publication` | Reads a known CRA HTML URL directly, including publications outside the search index. |
-| `get_legislation_section` | Reads an official current Income Tax Act or Excise Tax Act section from Justice Canada. |
+| `get_legislation_section` | Reads a section or schedule of the Income Tax Act, Excise Tax Act or Income Tax Regulations from Justice Canada's consolidated XML on GitHub, current or as worded on a past date (`as_of`, since early 2021). |
 | `check_coverage` | Reports the actual CRA index and live A2AJ dataset date ranges. |
-| `tax_rates` | Acquill's stored, dated rates: federal and Ontario corporate rates prorated by day over a taxation year, CCA classes, dividend gross-ups (payroll tables in the local copy only); `look_up` says when to read the source instead. |
+| `tax_rates` | Acquill's stored, dated rates: federal and every province's and territory's corporate rates and business limits prorated by day over a taxation year, CCA classes, dividend gross-ups, and CRA's T4127 payroll tables (personal brackets for every province, CPP, EI); source pages are checked weekly and `look_up` says when to read the source instead. |
 
 Default court search covers TCC, FCA, FC and SCC. Specify other dataset codes from `check_coverage` when needed. A2AJ is accessed through its documented REST API; there is no dependency on a second MCP installation.
 
@@ -69,3 +69,11 @@ Refresh the index by rerunning step 3. Configure a host scheduler for weekly ref
 Run `scripts/package_marketplaces.py` with real publisher URLs to generate the ChatGPT upload ZIP and Claude submission worksheet. There is no skills directory. Read `MARKETPLACES.md` before submitting. Public directory acceptance is a separate review process and is not guaranteed.
 
 No public source-code licence has been selected on Acquill's behalf; third-party judgments, legislation and CRA content retain their own terms. The release archive intentionally contains no bulk source-text database. Review `DATA_SOURCES.md` before operating a public or commercial service.
+
+## Weekly check (hosted copy)
+
+`.github/workflows/weekly-tax-check.yml` runs every Monday on GitHub's servers and updates the D1 database behind
+tax.acquill.com: changed sections of the three tax laws (`scripts/laws_d1.py`, from Justice Canada's XML on GitHub), the
+dates of the CRA pages the stored rates came from, and CRA's T4127 payroll tables (`scripts/weekly_check.py`). A changed
+rate page makes `tax_rates` answer `look_up` and opens an issue here; update `rates.py` (and `freshness.WATCHED`), then run
+`python scripts/build_worker_rates.py` and deploy. `refresh-cra-index.yml` still rebuilds the CRA search index monthly.

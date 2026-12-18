@@ -5,6 +5,20 @@ import re
 from urllib.parse import urlsplit
 from .core import Web, Index, UpstreamError, now, clean, expanded, validate_query, validate_dates, html_document, case_passages, window
 
+def _law_section(section):
+    s=str(section or '').strip()
+    if re.fullmatch(r'\d{1,4}(?:\.\d{1,4})?',s):
+        return s
+    m=re.fullmatch(r'(?i)schedule(?:[\s-]*([ivxlc]+(?:\.\d{1,2})?))?',s)
+    if m:
+        return 'schedule'+('-'+m.group(1).lower() if m.group(1) else '')
+    return None
+
+
+def _law_label(key):
+    return ('Schedule '+key[9:].upper()).strip() if key.startswith('schedule') else 's. '+key
+
+
 class Research:
     def __init__(self, index: Index, web=None):
         self.index, self.web = index, web or Web()
@@ -145,19 +159,56 @@ class Research:
                 'window_scope':'selected passages; continue with the same document_id, passage_index and count plus next_start_char as start',
                 **window(selected,start,16000)}
 
-    async def legislation(self, act, section, start=0, max_chars=8000):
+    async def legislation(self, act, section, start=0, max_chars=8000, as_of=''):
+        """A section from Justice Canada's consolidated XML on GitHub (laws.py); A2AJ's copy when GitHub can't be reached.
+        The Justice Laws pages sit behind a browser check since December 2026, so they are linked, never fetched."""
+        from . import laws
         window('',start,max_chars)
-        codes={'income_tax_act':'I-3.3','excise_tax_act':'E-15'}
-        if act not in codes or not re.fullmatch(r'\d{1,4}(?:\.\d{1,4})?', section):
-            raise ValueError('Choose income_tax_act or excise_tax_act and a section number such as 20 or 247. Subsections are included within their section.')
-        url=f'https://laws-lois.justice.gc.ca/eng/acts/{codes[act]}/section-{section}.html'
-        raw,retrieved=await self.web.get(url,ttl=1800)
-        title,modified,blocks=html_document(raw)
-        return {'status':'ok','title':title,'section':section,'source_url':url,'source_type':'legislation',
-                'copy_status':'unofficial extracted reproduction of Justice Canada text',
-                'retrieved_at':retrieved,'publication_modified':modified,'version':'current consolidation',
-                'effective_date_verified':False,'historical_warning':'Current consolidated text; verify commencement and application provisions for the relevant tax year.',
-                **window('\n\n'.join(blocks),start,max_chars)}
+        key=_law_section(section)
+        if act not in laws.ACTS or not key:
+            raise ValueError('Choose income_tax_act, excise_tax_act or income_tax_regulations and a section number such as 20, 125 or 1100 (or "schedule II"). Subsections are included within their section.')
+        if as_of:
+            validate_dates(as_of,'')
+        path,code,title,page,a2aj_citation=laws.ACTS[act]
+        url=page+('FullText.html' if key.startswith('schedule') else f'section-{key}.html')
+        try:
+            meta,sha,note=await asyncio.to_thread(laws.load,act,as_of)
+        except Exception as e:
+            meta,sha,note=None,'',f'{type(e).__name__}: {e}'[:200]
+            if as_of:
+                return {'status':'source_unavailable','detail':'Dated wordings need the Justice Canada XML on GitHub: '+note}
+        if meta is None and as_of:
+            return {'status':'not_available_for_date','act':act,'section':key,'as_of':as_of,'detail':note}
+        if meta is not None:
+            sec=meta['by_section'].get(key)
+            if not sec:
+                return {'status':'not_found','act':act,'section':key,'detail':f"No {key} in the {title} (consolidation of {meta['consolidated']})."}
+            out={'status':'ok','title':f"{title}, {_law_label(key)}"+(f" - {sec['marginal_note']}" if sec['marginal_note'] else ''),
+                 'act':act,'section':key,'part_of':sec['heading'],'source_url':url,
+                 'source_xml':f'https://github.com/{laws.REPO}/blob/{sha}/{path}','source_type':'legislation',
+                 'copy_status':'unofficial reproduction of the Justice Canada consolidated XML',
+                 'licence':'Open Government Licence - Canada; source: Department of Justice Canada',
+                 'version':f'consolidation of {meta["consolidated"]}'+(f' (the last on or before {as_of}; amendments in force between the two dates are not reflected)' if as_of else ''),
+                 'in_force_from':sec['in_force_from'],'repealed':sec['repealed'],'consolidation':meta['consolidated'],
+                 'publication_modified':meta['consolidated'],'retrieved_at':now(),'amendment_history':sec['history'] or None,
+                 'effective_date_verified':False,
+                 'historical_warning':'Consolidated text without application provisions: an amendment can apply to tax years before its in-force date (or later). Check the amending Act (amendment_history) for the tax year in question.',
+                 **window(sec['text'],start,max_chars)}
+            if note:
+                out['note']=note
+            return out
+        rows,retrieved=await self.a2aj('fetch',doc_type='laws',citation=a2aj_citation,section=key,start_char=start,end_char=start+max_chars)
+        r=rows[0] if rows else {}
+        text=r.get('unofficial_text_en') or ''
+        if not text:
+            return {'status':'not_found','act':act,'section':key}
+        return {'status':'ok','title':f'{title}, {_law_label(key)}','act':act,'section':key,'source_url':url,'source_type':'legislation',
+                'copy_status':'unofficial A2AJ copy of the Justice Canada XML','upstream_license':r.get('upstream_license'),
+                'retrieved_at':retrieved,'collected_at':r.get('scraped_timestamp_en'),'version':'current consolidation',
+                'note':'GitHub could not be reached: '+note,'effective_date_verified':False,
+                'historical_warning':'Current consolidated text; verify commencement and application provisions for the relevant tax year.',
+                'text':text,'start_char':start,'end_char':start+len(text),'truncated':len(text)>=max_chars,
+                'next_start_char':start+max_chars if len(text)>=max_chars else None}
 
     async def cra_url(self,url,start=0,max_chars=6000):
         window('',start,max_chars)

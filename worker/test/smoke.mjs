@@ -53,9 +53,20 @@ if (cases.results[0]) {
 }
 
 const section = (await call('get_legislation_section', { act: 'income_tax_act', section: '20', max_chars: 2000 })).structuredContent;
-assert.equal(section.status, 'ok'); assert.match(section.text, /Deductions permitted/i); assert.ok(section.total_chars > 20000);
-ok('get_legislation_section ITA 20', `${section.total_chars} chars, "${section.title}"`);
-
+assert.equal(section.status, 'ok', JSON.stringify(section).slice(0, 300));
+assert.match(section.text, /Notwithstanding paragraphs 18\(1\)\(a\)/);
+ok('get_legislation_section ITA 20', `${section.total_chars} chars, "${section.title}", consolidation ${section.consolidation}`);
+const old125 = (await call('get_legislation_section', { act: 'income_tax_act', section: '125', as_of: '2022-01-01', max_chars: 500 })).structuredContent;
+assert.equal(old125.status, 'ok'); assert.ok(old125.in_force_to && old125.in_force_from <= '2022-01-01', JSON.stringify(old125).slice(0, 300));
+ok('get_legislation_section ITA 125 as of 2022-01-01', `wording in force ${old125.in_force_from} to ${old125.in_force_to}`);
+const cca = (await call('get_legislation_section', { act: 'income_tax_regulations', section: 'Schedule II', max_chars: 1000 })).structuredContent;
+assert.equal(cca.status, 'ok'); assert.match(cca.text, /CLASS 1/);
+ok('get_legislation_section Regulations Schedule II', `${cca.total_chars} chars`);
+const lawHits = (await call('search_tax', { query: 'small business deduction business limit', source: 'legislation', limit: 3 })).structuredContent.sources[0];
+assert.ok(lawHits.results.some(r => r.id === 'law:income_tax_act/125'), JSON.stringify(lawHits).slice(0, 400));
+const lawDoc = (await call('get_document', { document_id: 'law:income_tax_act/125', max_chars: 600 })).structuredContent;
+assert.equal(lawDoc.status, 'ok');
+ok('search_tax legislation -> get_document', lawHits.results.map(r => r.id).join(', '));
 const pub = (await call('get_cra_publication', { url: 'https://www.canada.ca/en/revenue-agency/services/forms-publications/publications/rc4022/general-information-gst-hst-registrants.html', max_chars: 1500 })).structuredContent;
 assert.equal(pub.status, 'ok'); assert.match(pub.title, /GST\/HST/);
 ok('get_cra_publication RC4022', pub.title);
@@ -64,9 +75,20 @@ const rates = (await call('tax_rates', { topic: 'corporate', province: 'ON', yea
 assert.equal(rates.ON.small_business.rate_pct_for_the_year, '2.863'); assert.equal(rates.federal.general.rate_pct_for_the_year, '15.000');
 ok('tax_rates ON CCPC Oct 2026', `ON small business ${rates.ON.small_business.rate_pct_for_the_year}% prorated`);
 
+const qc = (await call('tax_rates', { topic: 'corporate', province: 'QC', year_start: '2026-05-01', year_end: '2027-04-30' })).structuredContent;
+assert.equal(qc.QC.small_business.rate_pct_for_the_year, '2.200');
+const pe = (await call('tax_rates', { topic: 'corporate', province: 'PE', year_end: '2025-12-31' })).structuredContent;
+assert.equal(pe.PE.general.rate_pct_for_the_year, '15.496'); assert.equal(pe.PE.business_limit_periods.length, 2);
+ok('tax_rates other provinces', `QC 2026-27 ${qc.QC.small_business.rate_pct_for_the_year}%, PE 2025 general ${pe.PE.general.rate_pct_for_the_year}%`);
+const pay = (await call('tax_rates', { topic: 'payroll', province: 'BC', year_end: '2027-03-31' })).structuredContent;
+assert.equal(pay.payroll.edition_effective, '2027-01-01'); assert.ok(pay.payroll.brackets.some(r => r[0] === 'BC'));
+assert.ok(pay.pages_last_checked, 'the weekly page check has run');
+ok('tax_rates payroll BC 2027', `edition ${pay.payroll.edition_effective}, pages checked ${pay.pages_last_checked}`);
+
 const coverage = (await call('check_coverage')).structuredContent;
 assert.ok(coverage.cra.documents >= 100); assert.ok(coverage.cases.status);
-ok('check_coverage', `cra ${coverage.cra.documents} docs, cases ${coverage.cases.status}, laws ${coverage.laws.status}`);
+assert.equal(coverage.tax_law.status, 'ok');
+ok('check_coverage', `cra ${coverage.cra.documents} docs, cases ${coverage.cases.status}, laws ${coverage.laws.status}, tax law ${Object.values(coverage.tax_law.acts).map(a => a.consolidation).join('/')}`);
 
 // Wrong input is a tool error the AI can read, not a server failure.
 for (const [name, args, message] of [
