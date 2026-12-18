@@ -1,5 +1,7 @@
 # Acquill Canadian Tax
 
+A free Canadian tax research connector (MCP server) by [Acquill](https://acquill.com/canadian-tax-connector), an AI agent that prepares work for Canadian accounting firms in their own programs. Hosted at https://tax.acquill.com/mcp (no sign-in).
+
 A read-only remote MCP server for Canadian tax research. One HTTPS `/mcp` endpoint serves ChatGPT and Claude. No companion skill, model API key, CanLII key, or taxpayer account is required.
 
 This source release is implemented and locally tested. It has **not** been deployed, submitted to either directory, or approved for listing. See `HANDOFF.md` for the remaining release work.
@@ -68,7 +70,7 @@ Refresh the index by rerunning step 3. Configure a host scheduler for weekly ref
 
 Run `scripts/package_marketplaces.py` with real publisher URLs to generate the ChatGPT upload ZIP and Claude submission worksheet. There is no skills directory. Read `MARKETPLACES.md` before submitting. Public directory acceptance is a separate review process and is not guaranteed.
 
-No public source-code licence has been selected on Acquill's behalf; third-party judgments, legislation and CRA content retain their own terms. The release archive intentionally contains no bulk source-text database. Review `DATA_SOURCES.md` before operating a public or commercial service.
+The code is open source under the MIT licence (`LICENSE`). Third-party judgments, legislation and CRA content are not covered by it and keep their own terms. The release archive intentionally contains no bulk source-text database. Review `DATA_SOURCES.md` before operating a public or commercial service.
 
 ## Weekly check (hosted copy)
 
