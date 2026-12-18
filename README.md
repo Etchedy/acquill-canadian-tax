@@ -6,6 +6,14 @@ A read-only remote MCP server for Canadian tax research. One HTTPS `/mcp` endpoi
 
 It is deployed at https://tax.acquill.com/mcp (Streamable HTTP, read-only, no sign-in). Releases are tagged `vX.Y.Z`; see GitHub Releases for what changed.
 
+## Use it as a plugin (Cursor / Grok Build and other Agent Plugins clients)
+
+This repository is an [Agent Plugin](https://agent-plugins.org): `plugin.json` is the manifest and `mcp.json` points to the hosted server (`streamable-http`, https://tax.acquill.com/mcp). Nothing to configure: no API key, no variables, no sign-in.
+
+- Install from the marketplace once listed, or copy this folder to `~/.cursor/plugins/local/acquill-canadian-tax` to try it locally.
+- Any other MCP client: add `https://tax.acquill.com/mcp` as a remote (Streamable HTTP) server.
+- Try: "What is Ontario's small business rate for a December 31, 2026 year-end?", "Find Tax Court cases on the s. 84.1 surplus stripping rule", "Show s. 18(1)(h) of the Income Tax Act as it read on 2022-01-01".
+
 ## What is implemented
 
 | Tool | Behaviour |

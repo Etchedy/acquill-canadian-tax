@@ -1,0 +1,17 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
+  "name": "acquill-canadian-tax",
+  "displayName": "Acquill Canadian Tax",
+  "version": "0.4.0",
+  "description": "Read-only Canadian tax research: CRA guidance, Canadian tax cases, Income Tax Act sections (current or as of a past date) and dated corporate rates for every province.",
+  "author": {
+    "name": "Acquill (Meralvox Inc.)",
+    "url": "https://acquill.com"
+  },
+  "homepage": "https://acquill.com/canadian-tax-connector",
+  "repository": "https://github.com/Etchedy/acquill-canadian-tax",
+  "license": "MIT",
+  "privacyPolicyUrl": "https://acquill.com/privacy",
+  "termsOfServiceUrl": "https://acquill.com/terms",
+  "keywords": ["tax", "canada", "cra", "income-tax-act", "accounting", "mcp"]
+}
