@@ -116,6 +116,10 @@ export default {
       const token = String(env.OPENAI_APPS_CHALLENGE || '').trim();
       return new Response(token || 'Not configured', { status: token ? 200 : 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
     }
+    // The Official MCP Registry (registry.modelcontextprotocol.io) checks that we own tax.acquill.com, and so the
+    // com.acquill.tax/* namespace, by fetching this public key. The private key stays on the publisher's machine.
+    if (url.pathname === '/.well-known/mcp-registry-auth') return new Response('v=MCPv1; k=ed25519; p=ZVlYdWAXMm0VTYvG4z2iR9Ay9VkF9RThJJ6qsb4lH2c=\n',
+      { headers: { 'content-type': 'text/plain; charset=utf-8' } });
     // Search engines and AI assistants: where the pages are, and a short plain-text summary (llms.txt) that links acquill.com.
     const base = String(env.PUBLIC_URL || url.origin).replace(/\/$/, '');
     const text = body => new Response(body, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' } });

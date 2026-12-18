@@ -1,0 +1,10 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.acquill.tax/canadian-tax",
+  "title": "Acquill Canadian Tax",
+  "description": "Canadian tax research with citations: CRA guidance, federal tax law, court decisions, dated rates.",
+  "repository": { "url": "https://github.com/Etchedy/acquill-canadian-tax", "source": "github" },
+  "websiteUrl": "https://tax.acquill.com",
+  "version": "0.3.0",
+  "remotes": [ { "type": "streamable-http", "url": "https://tax.acquill.com/mcp" } ]
+}
