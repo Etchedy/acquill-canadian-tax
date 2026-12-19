@@ -1,0 +1,27 @@
+{
+  "name": "acquill-canadian-tax",
+  "version": "0.5.0",
+  "description": "Read-only Canadian tax research: CRA guidance, Canadian tax cases, Income Tax Act sections (current or as of a past date), dated rates for every province, and 12 Canadian tax calculators.",
+  "author": {
+    "name": "Acquill (Meralvox Inc.)",
+    "url": "https://acquill.com"
+  },
+  "homepage": "https://acquill.com/canadian-tax-connector",
+  "repository": "https://github.com/Etchedy/acquill-canadian-tax",
+  "license": "MIT",
+  "privacyPolicyUrl": "https://acquill.com/privacy",
+  "keywords": [
+    "tax",
+    "canada",
+    "cra",
+    "income-tax-act",
+    "accounting",
+    "mcp"
+  ],
+  "mcpServers": {
+    "acquill-canadian-tax": {
+      "type": "http",
+      "url": "https://tax.acquill.com/mcp"
+    }
+  }
+}
