@@ -7,7 +7,7 @@
 name: Weekly tax check
 on:
   schedule:
-    - cron: '23 10 * * 1'   # Mondays 10:23 UTC
+    - cron: '23 10 * * *'   # every day 10:23 UTC (was Mondays; Richard, Dec 18 2026)
   workflow_dispatch:
     inputs:
       history:

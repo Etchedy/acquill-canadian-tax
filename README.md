@@ -82,8 +82,8 @@ The code is open source under the MIT licence (`LICENSE`). Third-party judgments
 
 ## Weekly check (hosted copy)
 
-`.github/workflows/weekly-tax-check.yml` runs every Monday on GitHub's servers and updates the D1 database behind
+`.github/workflows/weekly-tax-check.yml` runs every day on GitHub's servers and updates the D1 database behind
 tax.acquill.com: changed sections of the three tax laws (`scripts/laws_d1.py`, from Justice Canada's XML on GitHub), the
 dates of the CRA pages the stored rates came from, and CRA's T4127 payroll tables (`scripts/weekly_check.py`). A changed
 rate page makes `tax_rates` answer `look_up` and opens an issue here; update `rates.py` (and `freshness.WATCHED`), then run
-`python scripts/build_worker_rates.py` and deploy. `refresh-cra-index.yml` still rebuilds the CRA search index monthly.
+`python scripts/build_worker_rates.py` and deploy. `refresh-cra-index.yml` still rebuilds the CRA search index every Sunday.
