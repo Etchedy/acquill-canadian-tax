@@ -1,5 +1,5 @@
 // tax_rates for the hosted copy: the same stored, dated table and the same answers as rates.py (topic corporate,
-// cca, dividends). `watch` is what the weekly GitHub job (scripts/weekly_check.py) wrote to D1: the CRA pages the
+// cca, dividends, personal). `watch` is what the weekly GitHub job (scripts/weekly_check.py) wrote to D1: the CRA pages the
 // table came from (a page changed since the table was checked means look_up) and CRA's T4127 payroll tables per edition
 // (topic payroll: federal and provincial brackets and constants, other rates and amounts, CPP/QPP, EI).
 import { RATES } from './rates-data.js';
@@ -7,8 +7,10 @@ import { InputError } from './research.js';
 
 const DAY = 86400000;
 const d = s => {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(s + 'T00:00:00Z'))) throw new InputError(`Not a date (YYYY-MM-DD): ${s}`);
-  return Date.parse(s + 'T00:00:00Z');
+  const t = /^\d{4}-\d{2}-\d{2}$/.test(s) ? Date.parse(s + 'T00:00:00Z') : NaN;
+  // a day that doesn't exist (2026-02-30) is refused, not rolled over to the next month
+  if (Number.isNaN(t) || new Date(t).toISOString().slice(0, 10) !== s) throw new InputError(`Not a date (YYYY-MM-DD): ${s}`);
+  return t;
 };
 const iso = t => new Date(t).toISOString().slice(0, 10);
 const days = (a, b) => Math.round((b - a) / DAY) + 1;
@@ -50,6 +52,8 @@ export function taxRates(topic = 'corporate', province = 'ON', yearStart = '', y
   if (watch.pages) {
     out.pages_last_checked = watch.pages_checked;
     for (const p of watch.pages.pages || []) if (p.changed) {
+      // a personal-tax page flags only topic personal, and the other pages only the other topics
+      if (RATES.PERSONAL_PAGES.includes(p.url) !== (topic === 'personal')) continue;
       out.look_up = true;
       out.why_look_up.push(`${p.url} changed on ${p.modified} (the stored rates were checked against ${p.baseline}): confirm on the page`);
     }
@@ -61,6 +65,7 @@ export function taxRates(topic = 'corporate', province = 'ON', yearStart = '', y
       out.look_up = true;
       out.why_look_up.push('no T4127 payroll edition stored for that date: read ' + RATES.T4127);
       out.payroll = null;
+      out.note = RATES.PAYROLL_NOTE;
       return out;
     }
     const e = watch.t4127[usable[usable.length - 1]], prov = (province || '').toUpperCase(), t = e.tables || {};
@@ -73,8 +78,10 @@ export function taxRates(topic = 'corporate', province = 'ON', yearStart = '', y
       brackets: rowsFor(t.rtsncmtrshldcnstnt), other_rates_and_amounts: rowsFor(t.thrrtsmnts), cpp_qpp: t['cpp-qpp-ttl'], ei: t.ei,
       how_to_read: 'Table 8.1: A = income thresholds, R/V = federal/provincial rates, K/KP = constants (tax = rate x income - constant). Table 8.2: basic personal amounts and other credits.' };
     if (prov === 'QC') out.payroll.note = e.note;
+    out.payroll.withholding_only = RATES.PAYROLL_NOTE;
     return out;
   }
+  if (topic === 'personal') return personal(out, province, yearEnd, today);
   if ((d(today) - d(RATES.CHECKED)) / DAY > RATES.CHECK_AFTER_DAYS) {
     out.look_up = true;
     out.why_look_up.push(`this table was last checked ${RATES.CHECKED}: confirm with the source before relying on it`);
@@ -87,7 +94,7 @@ export function taxRates(topic = 'corporate', province = 'ON', yearStart = '', y
     return out;
   }
   if (topic === 'dividends') { out.dividends = RATES.DIVIDENDS; out.source = RATES.CRA_CORP; return out; }
-  if (topic !== 'corporate') throw new InputError('topic is corporate, cca, dividends or payroll');
+  if (topic !== 'corporate') throw new InputError('topic is corporate, cca, dividends, payroll or personal');
   if (!yearEnd) throw new InputError('year_end (YYYY-MM-DD) is needed for corporate rates');
   const end = d(yearEnd);
   let start;
@@ -124,5 +131,40 @@ export function taxRates(topic = 'corporate', province = 'ON', yearStart = '', y
     }
     out[juris] = entry;
   }
+  return out;
+}
+
+// Annual personal tax figures (rates.py PERSONAL, same answer as rates.personal): the tax year of year_end (default this
+// year), federal and the province; CPP and RRSP figures for that year.
+function personal(out, province, yearEnd, today) {
+  const year = Number((yearEnd ? iso(d(yearEnd)) : today).slice(0, 4)), prov = (province || '').toUpperCase();
+  out.checked = RATES.PERSONAL_CHECKED;
+  out.tax_year = year;
+  out.notes = RATES.PERSONAL_NOTES;
+  const data = RATES.PERSONAL[String(year)];
+  if ((d(today) - d(RATES.PERSONAL_CHECKED)) / DAY > RATES.CHECK_AFTER_DAYS) {
+    out.look_up = true;
+    out.why_look_up.push(`this table was last checked ${RATES.PERSONAL_CHECKED}: confirm with the source before relying on it`);
+  }
+  if (!data) {
+    out.look_up = true;
+    out.why_look_up.push(`${year} personal figures are not stored (stored: ${Object.keys(RATES.PERSONAL).sort().join(', ')}): read ${RATES.PERSONAL_INDEX}`);
+    out.personal = null;
+    return out;
+  }
+  const entry = { federal: data.federal };
+  if (prov && prov !== 'FEDERAL') {
+    if (data.provinces[prov]) {
+      entry[prov] = data.provinces[prov];
+      if (prov === 'QC') { out.look_up = true; out.why_look_up.push(`Quebec: only the brackets are stored; read ${RATES.RQ_RATES} for credits`); }
+    } else {
+      out.look_up = true;
+      out.why_look_up.push(data.not_yet || `${prov} is not stored for ${year}: read ${RATES.PERSONAL_INDEX}`);
+    }
+    if (prov !== 'QC' && data.cpp) { entry.cpp = data.cpp; entry.rrsp = data.rrsp; }
+  }
+  entry.how_to_read = 'brackets: (taxable income over, rate %), applied band by band. Non-refundable credits = credit rate x ' +
+    'amount. Dividend tax credits: % of the grossed-up dividend (gross-up: topic dividends).';
+  out.personal = entry;
   return out;
 }

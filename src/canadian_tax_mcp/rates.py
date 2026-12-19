@@ -182,6 +182,160 @@ DIVIDENDS = {
     'non_eligible': {'gross_up': '15', 'federal_credit_of_grossed_up': '9.0301', 'from': '2019-01-01'},
 }
 
+# ---------------------------------------------------------------- personal income tax, by tax year (checked 2026-12-18)
+# The ANNUAL figures for a T1 (what the return uses), not CRA's T4127 payroll withholding tables: T4127 keeps a province's
+# January figures when the province changes a rate later in the year (BC's 2026 first rate is 5.6%, T4127 January 2026
+# shows 5.06%). Brackets: (taxable income over, rate %). Amounts in dollars, rates in %, both as strings like the rest.
+# Dividend tax credits are % of the grossed-up (taxable) dividend. The worker's salary_vs_dividend and the free tools
+# read this table (scripts/build_worker_rates.py -> worker/src/rates-data.js).
+PERSONAL_CHECKED = '2026-12-18'
+CRA_PERSONAL_INDEX = 'https://www.canada.ca/en/revenue-agency/services/tax/individuals/tax-rates-brackets.html'
+CRA_PERSONAL_2026 = 'https://www.canada.ca/en/revenue-agency/services/tax/individuals/tax-rates-brackets/current-year.html'
+CRA_INDEXATION = ('https://www.canada.ca/en/revenue-agency/services/tax/individuals/frequently-asked-questions-individuals/'
+                  'adjustment-personal-income-tax-benefit-amounts.html')
+T4127_2026_PDF = 'https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/t4127-01-26e.pdf'
+T4127_2027 = ('https://www.canada.ca/en/revenue-agency/services/forms-publications/payroll/t4127-payroll-deductions-formulas/'
+              't4127-jan/t4127-jan-payroll-deductions-formulas-computer-programs.html')
+ITA_117 = 'https://laws-lois.justice.gc.ca/eng/acts/I-3.3/section-117.html'
+ITA_121 = 'https://laws-lois.justice.gc.ca/eng/acts/I-3.3/section-121.html'
+CRA_LIMITS = 'https://www.canada.ca/en/revenue-agency/services/tax/registered-plans-administrators/pspa/mp-rrsp-dpsp-tfsa-limits-ympe.html'
+RQ_RATES = 'https://www.revenuquebec.ca/en/citizens/income-tax-return/completing-your-income-tax-return/income-tax-rates/'
+_BC_RATES = 'https://www2.gov.bc.ca/gov/content/taxes/income-taxes/personal/tax-rates'
+_BC_CREDITS = 'https://www2.gov.bc.ca/gov/content/taxes/income-taxes/personal/credits/basic'
+_ON_DTC = 'https://www.ontario.ca/page/ontario-dividend-tax-credit'
+_ON428 = ('https://www.canada.ca/en/revenue-agency/services/forms-publications/tax-packages-years/general-income-tax-benefit-package/'
+          'ontario/5006-c.html')
+_AB_ACT = 'https://kings-printer.alberta.ca/documents/Acts/a30.pdf'
+_SK = 'https://www.saskatchewan.ca/residents/taxes-and-investments/personal-income-tax/personal-income-tax-structure'
+_MB_ACT = 'https://web2.gov.mb.ca/laws/statutes/ccsm/i010.php'
+_NB_DTC = 'https://www2.gnb.ca/content/gnb/en/departments/finance/taxes/dividend_tax_credit.html'
+_NS_BILL68 = 'https://nslegislature.ca/legc/bills/65th_1st/1st_read/b068.htm'
+_PE_ACT = 'https://www.princeedwardisland.ca/sites/default/files/0432/I-01-Income%20Tax%20Act_1.pdf'
+_NL_ACT = 'https://www.assembly.nl.ca/legislation/sr/statutes/i01-1.htm'
+_YT = 'https://yukon.ca/en/yukon-income-tax'
+_DTC_FORMS = ('https://www.canada.ca/en/revenue-agency/services/tax/individuals/topics/about-your-tax-return/tax-return/'
+              'completing-a-tax-return/deductions-credits-expenses/line-40425-federal-dividend-tax-credit.html')
+
+PERSONAL = {
+    '2026': {
+        'federal': {
+            'brackets': [('0', '14'), ('58523', '20.5'), ('117045', '26'), ('181440', '29'), ('258482', '33')],
+            'credit_rate_pct': '14',
+            # BPA: the maximum up to the 29% threshold, falling evenly to the minimum at the 33% threshold (ITA 118(1)(c))
+            'basic_personal_amount': {'max': '16452', 'min': '14829', 'reduced_from': '181440', 'reduced_to': '258482'},
+            'canada_employment_amount': '1501',
+            'dividend_tax_credit': {'eligible': '6/11 of the gross-up (15.0198% of the grossed-up dividend)',
+                                    'non_eligible': '9/13 of the gross-up (9.0301% of the grossed-up dividend)'},
+            'sources': [CRA_PERSONAL_2026, CRA_INDEXATION, ITA_117, ITA_121],
+        },
+        'provinces': {
+            'ON': {'name': 'Ontario', 'brackets': [('0', '5.05'), ('53891', '9.15'), ('107785', '11.16'), ('150000', '12.16'), ('220000', '13.16')],
+                   'credit_rate_pct': '5.05', 'basic_personal_amount': '12989',
+                   'dividend_tax_credit_pct': {'eligible': '10', 'non_eligible': '2.9863'},
+                   # surtax on Ontario tax after credits, before the dividend tax credit (ON428 lines 62 to 71)
+                   'surtax': [('5818', '20'), ('7446', '36')],
+                   'tax_reduction': {'basic': '300', 'how': '2 x the basic amount minus Ontario tax (ON428 line 79), more with dependants'},
+                   # Ontario Health Premium on taxable income: (over, up to, base, rate %, cap)
+                   'health_premium': [('20000', '36000', '0', '6', '300'), ('36000', '48000', '300', '6', '450'), ('48000', '72000', '450', '25', '600'),
+                                      ('72000', '200000', '600', '25', '750'), ('200000', None, '750', '25', '900')],
+                   'sources': [CRA_PERSONAL_2026, T4127_2026_PDF, _ON428, _ON_DTC]},
+            'BC': {'name': 'British Columbia', 'brackets': [('0', '5.6'), ('50363', '7.7'), ('100728', '10.5'), ('115648', '12.29'), ('140430', '14.7'),
+                                                          ('190405', '16.8'), ('265545', '20.5')],
+                   'credit_rate_pct': '5.6', 'basic_personal_amount': '13216',
+                   'dividend_tax_credit_pct': {'eligible': '12', 'non_eligible': '1.96'},
+                   'tax_reduction': {'max': '690', 'reduced_from': '25570', 'reduction_rate_pct': '3.56'},
+                   'notes': ['BC Budget 2026 raised the first rate to 5.6% for 2026 and the BC tax reduction to $690; CRA\'s T4127 January 2026 '
+                             'payroll tables still show 5.06% (withholding only).'],
+                   'sources': [CRA_PERSONAL_2026, _BC_RATES, _BC_CREDITS]},
+            'AB': {'name': 'Alberta', 'brackets': [('0', '8'), ('61200', '10'), ('154259', '12'), ('185111', '13'), ('246813', '14'), ('370220', '15')],
+                   'credit_rate_pct': '8', 'basic_personal_amount': '22769',
+                   'dividend_tax_credit_pct': {'eligible': '8.12', 'non_eligible': '2.18'},
+                   'sources': [CRA_PERSONAL_2026, T4127_2026_PDF, _AB_ACT]},
+            'SK': {'name': 'Saskatchewan', 'brackets': [('0', '10.5'), ('54532', '12.5'), ('155805', '14.5')],
+                   'credit_rate_pct': '10.5', 'basic_personal_amount': '20381',
+                   'dividend_tax_credit_pct': {'eligible': '11', 'non_eligible': '2.519'},
+                   'sources': [CRA_PERSONAL_2026, T4127_2026_PDF, _SK]},
+            'MB': {'name': 'Manitoba', 'brackets': [('0', '10.8'), ('47000', '12.75'), ('100000', '17.4')],
+                   'credit_rate_pct': '10.8',
+                   'basic_personal_amount': {'max': '15780', 'min': '0', 'reduced_from': '200000', 'reduced_to': '400000'},
+                   'dividend_tax_credit_pct': {'eligible': '8', 'non_eligible': '0.7835'},
+                   'notes': ["Thresholds $47,000 and $100,000 for 2024 and later years, no longer indexed: Manitoba Income Tax Act s. 4.1(2) "
+                             "and (3) (read 2026-12-18). canada.ca's 2026 page shows $47,564 and $101,200; the Act is used here."],
+                   'sources': [_MB_ACT, CRA_PERSONAL_2026]},
+            'NB': {'name': 'New Brunswick', 'brackets': [('0', '9.4'), ('52333', '14'), ('104666', '16'), ('193861', '19.5')],
+                   'credit_rate_pct': '9.4', 'basic_personal_amount': '13664',
+                   'dividend_tax_credit_pct': {'eligible': '14', 'non_eligible': '2.75'},
+                   'sources': [CRA_PERSONAL_2026, T4127_2026_PDF, _NB_DTC]},
+            'NS': {'name': 'Nova Scotia', 'brackets': [('0', '8.79'), ('30995', '14.95'), ('61991', '16.67'), ('97417', '17.5'), ('157124', '21')],
+                   'credit_rate_pct': '8.79', 'basic_personal_amount': '11932',
+                   'dividend_tax_credit_pct': {'eligible': '8.85', 'non_eligible': '1.5'},
+                   'sources': [CRA_PERSONAL_2026, T4127_2026_PDF, _NS_BILL68]},
+            'PE': {'name': 'Prince Edward Island', 'brackets': [('0', '9.5'), ('33928', '13.47'), ('65820', '16.6'), ('106890', '17.62'), ('142520', '19'),
+                                                              ('200000', '20')],
+                   'credit_rate_pct': '9.5', 'basic_personal_amount': '15000',
+                   'dividend_tax_credit_pct': {'eligible': '10.5', 'non_eligible': '1.3'},
+                   'notes': ["The 20% bracket over $200,000 is on canada.ca's 2026 page and in PEI's Income Tax Act (2026 c. 12), not in "
+                             "CRA's T4127 January 2026 payroll tables."],
+                   'sources': [CRA_PERSONAL_2026, _PE_ACT]},
+            'NL': {'name': 'Newfoundland and Labrador', 'brackets': [('0', '8.7'), ('44678', '14.5'), ('89354', '15.8'), ('159528', '17.8'), ('223340', '19.8'),
+                                                                   ('285319', '20.8'), ('570638', '21.3'), ('1141275', '21.8')],
+                   'credit_rate_pct': '8.7', 'basic_personal_amount': '13094',
+                   'dividend_tax_credit_pct': {'eligible': '6.3', 'non_eligible': '3.2'},
+                   'notes': ["Basic personal amount $13,094 for 2026 (CRA's T4127 January 2027 edition, What's new); the January 2026 "
+                             'payroll tables still had $11,188.'],
+                   'sources': [CRA_PERSONAL_2026, T4127_2027, _NL_ACT]},
+            'YT': {'name': 'Yukon', 'brackets': [('0', '6.4'), ('58523', '9'), ('117045', '10.9'), ('181440', '12.8'), ('500000', '15')],
+                   'credit_rate_pct': '6.4', 'basic_personal_amount': 'federal', 'canada_employment_amount': 'federal',
+                   'dividend_tax_credit_pct': {'eligible': '12.02', 'non_eligible': '0.67'},
+                   'notes': ['Yukon uses the federal basic personal amount (with its reduction) and the Canada employment amount.'],
+                   'sources': [CRA_PERSONAL_2026, T4127_2026_PDF, _YT]},
+            'NT': {'name': 'Northwest Territories', 'brackets': [('0', '5.9'), ('53003', '8.6'), ('106009', '12.2'), ('172346', '14.05')],
+                   'credit_rate_pct': '5.9', 'basic_personal_amount': '18198',
+                   'dividend_tax_credit_pct': {'eligible': '11.5', 'non_eligible': '6'},
+                   'notes': ['Dividend tax credit rates from the 2025 NT428 (no 2026 source found; the 2026 budget announced no tax changes).'],
+                   'sources': [CRA_PERSONAL_2026, T4127_2026_PDF, _DTC_FORMS]},
+            'NU': {'name': 'Nunavut', 'brackets': [('0', '4'), ('55801', '7'), ('111602', '9'), ('181439', '11.5')],
+                   'credit_rate_pct': '4', 'basic_personal_amount': '19659',
+                   'dividend_tax_credit_pct': {'eligible': '5.51', 'non_eligible': '2.61'},
+                   'notes': ['Dividend tax credit rates from the 2025 NU428 (no 2026 source found; the 2026 budget announced no tax changes).'],
+                   'sources': [CRA_PERSONAL_2026, T4127_2026_PDF, _DTC_FORMS]},
+            'QC': {'name': 'Quebec', 'brackets': [('0', '14'), ('54345', '19'), ('108680', '24'), ('132245', '25.75')],
+                   'notes': ['Brackets only (Revenu Quebec): Quebec credits, the QPP, QPIP and the federal Quebec abatement (T1 line 44000) '
+                             'are not stored. Quebec residents file a Quebec return (TP-1) with Revenu Quebec.'],
+                   'sources': [RQ_RATES]},
+        },
+        # each of employee and employer pays these (T4127 tables 8.3 to 8.6; YMPE/YAMPE from the CRA limits page)
+        'cpp': {'ympe': '74600', 'yampe': '85000', 'basic_exemption': '3500', 'rate_pct': '5.95', 'base_rate_pct': '4.95',
+                'first_additional_rate_pct': '1', 'cpp2_rate_pct': '4', 'max_contribution': '4230.45', 'cpp2_max_contribution': '416',
+                'sources': [T4127_2026_PDF, CRA_LIMITS]},
+        # RRSP room earned in the year: 18% of earned income, up to the next year's dollar limit
+        'rrsp': {'rate_pct': '18', 'limit_this_year': '33810', 'limit_next_year': '35390', 'sources': [CRA_LIMITS]},
+    },
+    '2027': {
+        'federal': {
+            'brackets': [('0', '14'), ('60044', '20.5'), ('120088', '26'), ('186157', '29'), ('265203', '33')],
+            'credit_rate_pct': '14',
+            'basic_personal_amount': {'max': '16879', 'min': '15214', 'reduced_from': '186157', 'reduced_to': '265203'},
+            'canada_employment_amount': '1540',
+            'dividend_tax_credit': {'eligible': '6/11 of the gross-up', 'non_eligible': '9/13 of the gross-up'},
+            'sources': [CRA_INDEXATION, ITA_117, ITA_121],
+        },
+        'provinces': {},
+        'not_yet': ("Provincial and territorial 2027 figures are not stored: canada.ca publishes the 2027 rates page in January 2027. "
+                    "Until then, CRA's T4127 January 2027 payroll tables (tax_rates topic payroll) show the provinces' indexed "
+                    'withholding figures; check the province\'s budget for changes.'),
+    },
+}
+PERSONAL_NOTES = [
+    'Annual figures for the T1 return for the tax year. The rate for a year is the one in force for the whole calendar year '
+    '(the province of residence on December 31).',
+    "CRA's T4127 payroll tables (topic payroll) are for WITHHOLDING: they keep a province's January figures when the province "
+    'changes a rate or credit later in the year, so they can differ from these.',
+    'Not stored: credits other than the basic personal amount and Canada employment amount (age, pension, spouse, dependants, '
+    'medical, donations...), the alternative minimum tax, the Quebec abatement, provincial low-income reductions other than '
+    "Ontario's and BC's tax reductions.",
+]
+
 CRA_CCA_BASE = ('https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/sole-proprietorships-partnerships/'
                 'report-business-income-expenses/claiming-capital-cost-allowance/')
 # Never stored in this table: changes often or has conditions. Looked up for the year in question (the page, plus a
@@ -199,9 +353,10 @@ LOOK_UP = {
     'province:XX': {'what': "a province's credits, manufacturing and processing reductions and other special rates (the stored "
                             'table has only the small business and general rates and business limits)',
                     'page': CRA_PROV},
-    'personal': {'what': 'personal tax brackets and credits (not saved: use the payroll tables)',
-                 'page': 'tax_rates(topic="payroll") once the T4127 files are loaded, else '
-                         'https://www.canada.ca/en/revenue-agency/services/tax/individuals/tax-rates-brackets.html'},
+    'personal': {'what': 'personal tax for a year or province not in tax_rates(topic="personal"), and personal credits other than '
+                         'the basic personal and Canada employment amounts (topic personal stores annual brackets and those '
+                         'amounts; topic payroll is the T4127 withholding table, not annual tax)',
+                 'page': CRA_PERSONAL_INDEX},
 }
 
 
@@ -247,6 +402,8 @@ def tax_rates(topic: str = 'corporate', province: str = 'ON', year_start: str = 
         if ran is not None:
             out['freshness_check'] = {'ms': ran.get('total_ms'), 'error': ran.get('error')}
         for url, why in (freshness.state().get('flags') or {}).items():
+            if (url in freshness.PERSONAL_WATCHED) != (topic == 'personal'):
+                continue  # a personal-tax page flags only topic personal, and the other pages only the other topics
             out['look_up'] = True
             out['why_look_up'].append(f'{url} {why}')
         try:
@@ -265,8 +422,12 @@ def tax_rates(topic: str = 'corporate', province: str = 'ON', year_start: str = 
         if not tables:
             out['look_up'] = True
             out['why_look_up'].append('the T4127 payroll files are not loaded yet: read ' + freshness.T4127.format(half='jan'))
+        else:
+            tables['withholding_only'] = PAYROLL_NOTE
         out['payroll'] = tables
         return out
+    if topic == 'personal':
+        return personal(out, province, year_end, today_d)
     if (today_d - _d(CHECKED)).days > CHECK_AFTER_DAYS:
         out['look_up'] = True
         out['why_look_up'].append(f'this table was last checked {CHECKED}: confirm with the source before relying on it')
@@ -281,7 +442,7 @@ def tax_rates(topic: str = 'corporate', province: str = 'ON', year_start: str = 
         out['source'] = CRA_CORP
         return out
     if topic != 'corporate':
-        raise ValueError('topic is corporate, cca, dividends or payroll')
+        raise ValueError('topic is corporate, cca, dividends, payroll or personal')
     if not year_end:
         raise ValueError('year_end (YYYY-MM-DD) is needed for corporate rates')
     end = _d(year_end)
@@ -315,4 +476,45 @@ def tax_rates(topic: str = 'corporate', province: str = 'ON', year_start: str = 
                 out['look_up'] = True
                 out['why_look_up'].append(f'{juris} {kind}: no stored rate for part of the year')
         out[juris] = entry
+    return out
+
+
+PAYROLL_NOTE = ("T4127 is CRA's payroll WITHHOLDING table: it keeps a province's January figures when the province changes a rate "
+                'or credit later in the year (BC 2026: 5.06% in T4127, 5.6% for the year). For the tax on a T1 return use '
+                'tax_rates(topic="personal").')
+
+
+def personal(out: dict, province: str, year_end: str, today_d: dt.date) -> dict:
+    """Annual personal tax figures for the tax year of year_end (default this year): federal and the province."""
+    year = (_d(year_end) if year_end else today_d).year
+    prov = (province or '').upper()
+    out['checked'] = PERSONAL_CHECKED
+    out['tax_year'] = year
+    out['notes'] = PERSONAL_NOTES
+    data = PERSONAL.get(str(year))
+    if (today_d - _d(PERSONAL_CHECKED)).days > CHECK_AFTER_DAYS:
+        out['look_up'] = True
+        out['why_look_up'].append(f'this table was last checked {PERSONAL_CHECKED}: confirm with the source before relying on it')
+    if not data:
+        out['look_up'] = True
+        out['why_look_up'].append(f'{year} personal figures are not stored (stored: {", ".join(sorted(PERSONAL))}): read {CRA_PERSONAL_INDEX}')
+        out['personal'] = None
+        return out
+    entry = {'federal': data['federal']}
+    if prov == 'FEDERAL' or not prov:
+        pass
+    elif prov in data['provinces']:
+        entry[prov] = data['provinces'][prov]
+        if prov == 'QC':
+            out['look_up'] = True
+            out['why_look_up'].append(f'Quebec: only the brackets are stored; read {RQ_RATES} for credits')
+    else:
+        out['look_up'] = True
+        out['why_look_up'].append(data.get('not_yet') or f'{prov} is not stored for {year}: read {CRA_PERSONAL_INDEX}')
+    if prov and prov != 'FEDERAL' and prov != 'QC' and 'cpp' in data:
+        entry['cpp'] = data['cpp']
+        entry['rrsp'] = data['rrsp']
+    entry['how_to_read'] = ('brackets: (taxable income over, rate %), applied band by band. Non-refundable credits = credit rate x '
+                            'amount. Dividend tax credits: % of the grossed-up dividend (gross-up: topic dividends).')
+    out['personal'] = entry
     return out

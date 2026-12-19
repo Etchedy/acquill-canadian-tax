@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
   "name": "acquill-canadian-tax",
   "displayName": "Acquill Canadian Tax",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Read-only Canadian tax research: CRA guidance, Canadian tax cases, Income Tax Act sections (current or as of a past date) and dated corporate rates for every province.",
   "author": {
     "name": "Acquill (Meralvox Inc.)",

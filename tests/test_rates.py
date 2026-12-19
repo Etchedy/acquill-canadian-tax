@@ -58,6 +58,34 @@ class Rates(unittest.TestCase):
         self.assertEqual(rates('cca', today='2026-12-04')['classes']['50']['rate_pct'], '55')
         self.assertEqual(rates('dividends', today='2026-12-04')['dividends']['eligible']['gross_up'], '38')
 
+    def test_personal_2026_annual_figures(self):
+        r = rates('personal', 'BC', '', '2026-12-31', today='2026-12-18')
+        self.assertFalse(r['look_up'])
+        self.assertEqual(r['tax_year'], 2026)
+        self.assertEqual(r['personal']['BC']['brackets'][0], ('0', '5.6'))  # annual rate, not T4127's 5.06%
+        self.assertEqual(r['personal']['federal']['basic_personal_amount']['max'], '16452')
+        self.assertEqual(r['personal']['cpp']['ympe'], '74600')
+        on = rates('personal', 'ON', '', '2026-06-30', today='2026-12-18')['personal']['ON']
+        self.assertEqual(on['surtax'][0], ('5818', '20'))
+        mb = rates('personal', 'MB', '', '2026-12-31', today='2026-12-18')['personal']['MB']
+        self.assertEqual([b[0] for b in mb['brackets']], ['0', '47000', '100000'])
+        for prov in ('AB', 'BC', 'MB', 'NB', 'NL', 'NS', 'NT', 'NU', 'ON', 'PE', 'SK', 'YT'):
+            r = rates('personal', prov, '', '2026-12-31', today='2026-12-18')
+            self.assertFalse(r['look_up'], prov)
+            self.assertTrue(r['personal'][prov]['basic_personal_amount'], prov)
+
+    def test_personal_quebec_2027_and_other_years_say_look_up(self):
+        qc = rates('personal', 'QC', '', '2026-12-31', today='2026-12-18')
+        self.assertTrue(qc['look_up'])
+        self.assertEqual(qc['personal']['QC']['brackets'][1], ('54345', '19'))
+        r27 = rates('personal', 'ON', '', '2027-12-31', today='2026-12-18')
+        self.assertTrue(r27['look_up'])
+        self.assertEqual(r27['personal']['federal']['brackets'][1], ('60044', '20.5'))
+        self.assertNotIn('ON', r27['personal'])
+        r25 = rates('personal', 'ON', '', '2025-12-31', today='2026-12-18')
+        self.assertTrue(r25['look_up'])
+        self.assertIsNone(r25['personal'])
+
     def test_missing_year_end_is_refused(self):
         with self.assertRaises(ValueError):
             rates('corporate', 'ON')
@@ -96,9 +124,20 @@ class Freshness(unittest.TestCase):
         self.assertEqual(r['ON']['small_business']['rate_pct_for_the_year'], '2.696')
         self.assertIn('offline', r['freshness_check']['error'])
 
+    def test_a_personal_page_flags_only_topic_personal(self):
+        url = next(iter(freshness.PERSONAL_WATCHED))
+        json.dump({'checked_at': 0, 'flags': {url: 'changed on 2027-01-20'}}, open(os.path.join(self.tmp.name, 'freshness.json'), 'w'))
+        with mock.patch.object(freshness, 'due', return_value=False):
+            self.assertFalse(tax_rates('corporate', 'ON', '', '2026-12-31', today='2026-12-04')['look_up'])
+            self.assertTrue(tax_rates('personal', 'ON', '', '2026-12-31', today='2026-12-04')['look_up'])
+
     def test_modified_date_is_read_from_canada_ca_pages(self):
         self.assertEqual(freshness.modified('<meta name="dcterms.modified" title="W3CDTF" content="2026-10-21"/>'), '2026-10-21')
         self.assertEqual(freshness.modified('<gcds-date-modified>\n\t2026-08-31\n</gcds-date-modified>'), '2026-08-31')
+        # provincial pages: gov.bc.ca, gnb.ca (a date-time), ontario.ca
+        self.assertEqual(freshness.modified('<meta name="DCTERMS.modified" content="2026-04-15"/>'), '2026-04-15')
+        self.assertEqual(freshness.modified('<meta name="dcterms.modified" title="W3CDTF" content="2018-01-23T14:07:49.973-04:00" />'), '2018-01-23')
+        self.assertEqual(freshness.modified('<meta property="article:modified_time" content="2026-04-27" />'), '2026-04-27')
 
     def test_payroll_without_files_says_where_to_read(self):
         with mock.patch.object(freshness, 'due', return_value=False):

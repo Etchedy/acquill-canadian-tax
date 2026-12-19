@@ -4,7 +4,7 @@
 import { htmlDocument, clean } from './html.js';
 
 export const NAME = 'Acquill Canadian Tax';
-export const VERSION = '0.4.0';
+export const VERSION = '0.5.0';
 const ALIASES = { cca: 'capital cost allowance', itc: 'input tax credit', ccpc: 'Canadian controlled private corporation', gaar: 'general anti avoidance rule', hst: 'harmonized sales tax', gst: 'goods and services tax' };
 const ALLOWED = new Set(['www.canada.ca', 'api.a2aj.ca']);
 // Federal tax law loaded into D1 from Justice Canada's XML on GitHub (scripts/laws_d1.py). The Justice Laws pages

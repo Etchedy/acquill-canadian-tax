@@ -27,11 +27,15 @@ ok('initialize', init.body.result.protocolVersion);
   const s = await fetch(BASE + '/mcp', { headers: { accept: 'text/event-stream' } }); assert.notEqual((s.headers.get('content-type') || ''), 'text/html; charset=utf-8');
   ok('browser on /mcp gets the how-to page; MCP GET does not'); }
 
+const RESEARCH = ['check_coverage', 'get_cra_passages', 'get_cra_publication', 'get_document', 'get_legislation_section', 'search_tax', 'tax_rates'];
+const CALCULATORS = ['auto_benefit', 'cca_schedule', 'corporate_instalments', 'corporate_rate_prorated', 'corporate_tax', 'cra_penalty_interest', 'engagement_letter',
+  'gifi_map', 'salary_vs_dividend', 'schedule_8', 'shareholder_loan_check', 't2_deadlines'];
 const { body: { result: { tools } } } = await rpc('tools/list');
-assert.deepEqual(tools.map(t => t.name).sort(), ['check_coverage', 'get_cra_passages', 'get_cra_publication', 'get_document', 'get_legislation_section', 'search_tax', 'tax_rates']);
+assert.deepEqual(tools.map(t => t.name).sort(), [...RESEARCH, ...CALCULATORS].sort());
 for (const t of tools) {
-  assert.ok(t.title, t.name + ' has a title');
-  assert.equal(t.annotations.readOnlyHint, true); assert.equal(t.annotations.destructiveHint, false); assert.equal(t.annotations.openWorldHint, true);
+  assert.ok(t.title, t.name + ' has a title'); assert.ok(t.description.length > 100, t.name + ' has a description');
+  assert.equal(t.annotations.readOnlyHint, true); assert.equal(t.annotations.destructiveHint, false); assert.equal(t.annotations.idempotentHint, true);
+  assert.equal(t.annotations.openWorldHint, RESEARCH.includes(t.name), t.name + ' openWorldHint');
 }
 ok('tools/list', tools.length + ' tools, titles and read-only hints');
 
@@ -89,6 +93,66 @@ assert.equal(pay.payroll.edition_effective, '2027-01-01'); assert.ok(pay.payroll
 assert.ok(pay.pages_last_checked, 'the weekly page check has run');
 ok('tax_rates payroll BC 2027', `edition ${pay.payroll.edition_effective}, pages checked ${pay.pages_last_checked}`);
 
+const per = (await call('tax_rates', { topic: 'personal', province: 'BC', year_end: '2026-12-31' })).structuredContent;
+assert.equal(per.tax_year, 2026); assert.deepEqual(per.personal.BC.brackets[0], ['0', '5.6']); assert.equal(per.personal.federal.brackets[1][0], '58523');
+assert.equal(per.personal.BC.tax_reduction.max, '690'); assert.ok(per.personal.BC.sources.length);
+const per27 = (await call('tax_rates', { topic: 'personal', province: 'ON', year_end: '2027-12-31' })).structuredContent;
+assert.equal(per27.personal.federal.brackets[1][0], '60044'); assert.equal(per27.look_up, true); assert.ok(!per27.personal.ON);
+const perMB = (await call('tax_rates', { topic: 'personal', province: 'MB', year_end: '2026-12-31' })).structuredContent;
+assert.deepEqual(perMB.personal.MB.brackets.map(b => b[0]), ['0', '47000', '100000']);
+assert.match(pay.payroll.withholding_only, /WITHHOLDING/);
+ok('tax_rates personal', `BC 2026 first rate ${per.personal.BC.brackets[0][1]}%, federal 2027 from $${per27.personal.federal.brackets[1][0]}, payroll says withholding only`);
+
+// ---------------------------------------------------------------- calculators (the free tools' math)
+const calc = async (name, args) => { const r = await call(name, args); assert.ok(!r.isError, name + ': ' + JSON.stringify(r.content)); assert.ok(r.content[0].text.length > 50); return r; };
+let r = await calc('corporate_tax', { province: 'ON', year_end: '2026-12-31', income: 250000 });
+assert.equal(r.structuredContent.tax, 29240); assert.match(r.content[0].text, /Total tax: \$29,240\.00/);
+ok('corporate_tax', 'ON 2026 on $250,000 = $29,240');
+r = await calc('salary_vs_dividend', { province: 'ON', income: 200000, year_end: '2026-12-31' });
+assert.equal(r.structuredContent.best.salary, 3500); assert.equal(Math.round(r.structuredContent.best.cash), 134864);
+const svdNeed = await calc('salary_vs_dividend', { province: 'AB', income: 150000, goal: 'need', need_in_pocket: 80000 });
+assert.ok(Math.abs(svdNeed.structuredContent.best.cash - 80000) < 1, JSON.stringify(svdNeed.structuredContent.best).slice(0, 200));
+ok('salary_vs_dividend', `ON $200,000: salary ${r.structuredContent.best.salary}, cash ${Math.round(r.structuredContent.best.cash)}; AB need $80,000 kept ${Math.round(svdNeed.structuredContent.best.kept)}`);
+r = await calc('cca_schedule', { asset_class: '50', cost: 3000, available_for_use: '2026-03-01', year_end: '2026-12-31' });
+assert.equal(r.structuredContent.incentive.kind, 'RIIP'); assert.equal(r.structuredContent.cca, 3000);
+const car = await calc('cca_schedule', { asset_class: 'car', price: 50000, tax_rate_pct: 13, available_for_use: '2026-05-01', year_end: '2026-12-31' });
+assert.equal(car.structuredContent.cls.cls, '10.1'); assert.equal(car.structuredContent.capital, 44070);
+ok('cca_schedule', `laptop $3,000 RIIP -> CCA ${r.structuredContent.cca}; $50,000 car -> class 10.1 on ${car.structuredContent.capital}`);
+r = await calc('schedule_8', { year_end: '2026-12-31', rows: [{ asset_class: '8', opening_ucc: 10000, additions: 5000, riip: 5000 }, { asset_class: '10', opening_ucc: 20000, proceeds: 25000, class_empty_at_year_end: true }] });
+assert.equal(r.structuredContent.lines.length, 2); assert.equal(r.structuredContent.recapture, 5000); assert.ok(r.structuredContent.cca > 2000);
+ok('schedule_8', `CCA ${r.structuredContent.cca}, recapture ${r.structuredContent.recapture}`);
+r = await calc('auto_benefit', { cost: 40000, days: 365, personal_km: 10000, total_km: 30000 });
+assert.equal(r.structuredContent.standby, Math.round(9600 * 10000 / 20004 * 100) / 100); assert.equal(r.structuredContent.operating, 3400);
+ok('auto_benefit', `standby ${r.structuredContent.standby}, operating ${r.structuredContent.operating}, total ${r.structuredContent.total}`);
+const TB = 'Account,Debit,Credit\nChequing,25000,\nAccounts receivable,12000,\nComputer equipment,8000,\nAccumulated amortization - computer equipment,,3000\nAccounts payable,,4000\nHST payable,,2500\nHST receivable (ITCs),900,\nDue to shareholder,,10000\nCommon shares,,100\nRetained earnings,,15000\nSales,,120000\nRent,24000,\nWages,60000,\nOffice supplies,3700,\nBank charges,500,\nAmortization expense,1600,\nIncome tax expense,18900,\n';
+r = await calc('gifi_map', { csv: TB, year_end: '2026-12-31', company: 'Smoke Test Ltd' });
+const codes = Object.fromEntries(r.structuredContent.accounts.map(x => [x.name, x.code]));
+assert.equal(codes['Sales'], '8000'); assert.equal(codes['Rent'], '8911'); assert.match(r.structuredContent.files.gfi, /^"GIFI01"/);
+ok('gifi_map', `${r.structuredContent.accounts.length} accounts, Sales ${codes.Sales}, Rent ${codes.Rent}, ${r.structuredContent.checks.filter(c => c.ok).length}/${r.structuredContent.checks.length} checks OK`);
+r = await calc('corporate_rate_prorated', { province: 'ON', year_end: '2026-10-31' });
+assert.equal(r.structuredContent.prov.small, 2.863); assert.equal(r.structuredContent.periods.length, 2);
+ok('corporate_rate_prorated', `ON year to 2026-10-31: small ${r.structuredContent.combinedSmall}%`);
+r = await calc('corporate_instalments', { year_start: '2027-01-01', estimate: 40000, prior: 36000, second_prior: 30000 });
+assert.equal(r.structuredContent.quarterly, true); assert.equal(r.structuredContent.schedule.length, 4);
+ok('corporate_instalments', `quarterly, ${r.structuredContent.best.short}, ${r.structuredContent.totalInstalments}`);
+r = await calc('t2_deadlines', { year_end: '2026-12-31', three_month_balance_due: true, t4: true });
+assert.equal(r.structuredContent.filing.due, '2027-06-30'); assert.equal(r.structuredContent.balance.due, '2027-03-31');
+ok('t2_deadlines', `file ${r.structuredContent.filing.due}, pay ${r.structuredContent.balance.due}, ${r.structuredContent.items.length} dates`);
+r = await calc('cra_penalty_interest', { kind: 'T2', year_end: '2025-12-31', owing: 10000, filed: '2026-09-15', paid: '2026-09-15' });
+assert.equal(r.structuredContent.penalty.amount, 700); assert.ok(r.structuredContent.interest.amount > 300 && r.structuredContent.interest.amount < 600);
+ok('cra_penalty_interest', `penalty ${r.structuredContent.penalty.amount}, interest ${r.structuredContent.interest.amount}`);
+r = await calc('shareholder_loan_check', { year_end: '2025-12-31', events: [{ date: '2025-03-01', type: 'loan', amount: 50000 }, { date: '2026-06-30', type: 'repay', amount: 20000 }], as_of: '2027-01-15' });
+assert.equal(r.structuredContent.totalIncluded, 30000);
+ok('shareholder_loan_check', `included ${r.structuredContent.totalIncluded}, benefit ${r.structuredContent.totalBenefit}`);
+r = await calc('engagement_letter', { firm: 'Smoke & Co CPA', client: 'Test Ltd', services: ['compilation', 't2'], year_end: '2026-12-31', province: 'ON', fee: 4500 });
+assert.match(r.content[0].text, /CSRS 4200/); assert.match(r.content[0].text, /artificial intelligence/); assert.match(r.content[0].text, /\$4,500\.00/);
+ok('engagement_letter', r.structuredContent.title);
+// the Worker runtime formats the same text as Node does for the same calculation
+{ const { runCalculator } = await import('../src/free-tools.js');
+  const args = { province: 'BC', year_end: '2026-06-30', year_start: '', income: 640000, share_of_business_limit: 80, taxable_capital: 12e6, passive_income: 70000 };
+  assert.equal((await calc('corporate_tax', args)).content[0].text, runCalculator('corporate_tax', args).text);
+  ok('calculator text', 'same as the bundle run in Node'); }
+
 const coverage = (await call('check_coverage')).structuredContent;
 assert.ok(coverage.cra.documents >= 100); assert.ok(coverage.cases.status);
 assert.equal(coverage.tax_law.status, 'ok');
@@ -102,11 +166,20 @@ for (const [name, args, message] of [
   ['get_cra_publication', { url: 'https://example.com/a.html' }, /Canada.ca CRA HTML/],
   ['get_cra_publication', { url: 'https://www.canada.ca/en/services/benefits.html' }, /Only CRA publications/],
   ['get_legislation_section', { act: 'income_tax_act', section: '20; drop' }, /section number/],
+  ['corporate_tax', { province: 'ON', year_end: '2026-13-45', income: 1 }, /not a date/],
+  ['corporate_tax', { province: 'XX', year_end: '2026-12-31', income: 1 }, /province/],
+  ['salary_vs_dividend', { province: 'QC', income: 100000 }, /Quebec/],
+  ['salary_vs_dividend', { province: 'ON', income: 100000, goal: 'need' }, /need_in_pocket/],
+  ['cca_schedule', { asset_class: '8', year_end: '2026-12-31' }, /cost is needed/],
+  ['schedule_8', { year_end: '2026-12-31', rows: [] }, /rows/],
+  ['gifi_map', { csv: 'hello\nworld' }, /No accounts found/],
+  ['shareholder_loan_check', { year_end: '2026-12-31', events: [{ date: '2026-02-30', type: 'loan', amount: 5 }] }, /not a date/],
+  ['tax_rates', { topic: 'personal', province: 'ON', year_end: '2026-02-30' }, /Not a date/],
 ]) {
   const r = await call(name, args);
   assert.equal(r.isError, true, name + ' ' + JSON.stringify(r)); assert.match(r.content[0].text, message);
 }
-ok('error paths', '6 invalid requests rejected with readable messages');
+ok('error paths', '15 invalid requests rejected with readable messages');
 
 const blocked = await rpc('tools/list', {}, { origin: 'https://evil.example' });
 assert.equal(blocked.status, 403);

@@ -85,12 +85,14 @@ async def get_cra_publication(url:str,start:int=0,max_chars:int=6000)->dict:
     except UpstreamError as e:return {'status':'source_unavailable','detail':str(e)}
 
 @tool('Tax rates in force, by date')
-async def tax_rates(topic: Literal['corporate','cca','dividends','payroll']='corporate',province: str='ON',year_start: str='',year_end: str='')->dict:
+async def tax_rates(topic: Literal['corporate','cca','dividends','payroll','personal']='corporate',province: str='ON',year_start: str='',year_end: str='')->dict:
     """Stored, dated rates with sources: federal and Ontario corporate rates (small business, general, business limit) prorated
     by day over the taxation year (year_end YYYY-MM-DD; year_start defaults to a 365-day year), CCA class rates, dividend gross-ups,
-    payroll = CRA's T4127 tables (federal + province brackets, constants, CPP, EI; January edition, July when published).
-    look_up=True with reasons when the table may be out of date or the province is not stored; always_look_up lists what is
-    never stored (accelerated CCA incentives, vehicle caps, other provinces, personal rates): read those from the named page."""
+    payroll = CRA's T4127 WITHHOLDING tables (federal + province brackets, constants, CPP, EI; January edition, July when
+    published; they keep a province's January figures when it changes a rate mid-year); personal = annual personal tax for the
+    tax year of year_end (federal and the province's brackets, basic personal amount, dividend tax credits, surtaxes; 2026, and
+    federal 2027). look_up=True with reasons when the table may be out of date or the province is not stored; always_look_up
+    lists what is never stored (accelerated CCA incentives, vehicle caps, other provinces): read those from the named page."""
     import asyncio
     from .rates import tax_rates as _rates
     try:return await asyncio.to_thread(_rates,topic,province,year_start,year_end)
@@ -117,7 +119,7 @@ async def save_tax_lookup(topic: str, finding: str, applies_to: str, sources: li
 
 @mcp.custom_route('/health',methods=['GET'])
 async def health(request):
-    return JSONResponse({'status':'ok','name':NAME,'version':'0.4.0','cra_index':research.index.coverage()})
+    return JSONResponse({'status':'ok','name':NAME,'version':'0.5.0','cra_index':research.index.coverage()})
 
 @mcp.custom_route('/',methods=['GET'])
 async def homepage(request):return HTMLResponse(render('home'))

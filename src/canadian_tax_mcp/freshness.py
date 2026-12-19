@@ -42,6 +42,19 @@ WATCHED = {
         'nunavut-territorial-corporation-tax.html', 'prince-edward-island-provincial-corporation-tax.html',
         'saskatchewan-provincial-corporation-tax.html', 'yukon-territorial-corporation-tax.html')},
 }
+# topic personal (rates.PERSONAL, checked 2026-12-18): canada.ca's personal rates pages and indexation table, and the
+# provincial pages that show a date modified. Revenu Quebec refuses scripted requests, so its page is not watched.
+# A change here flags only topic personal; a change above flags the other topics.
+PERSONAL_WATCHED = {
+    'https://www.canada.ca/en/revenue-agency/services/tax/individuals/tax-rates-brackets.html': '2026-01-20',
+    'https://www.canada.ca/en/revenue-agency/services/tax/individuals/tax-rates-brackets/current-year.html': '2026-06-25',
+    'https://www.canada.ca/en/revenue-agency/services/tax/individuals/frequently-asked-questions-individuals/adjustment-personal-income-tax-benefit-amounts.html': '2026-12-14',
+    'https://www2.gov.bc.ca/gov/content/taxes/income-taxes/personal/tax-rates': '2026-04-15',
+    'https://www2.gov.bc.ca/gov/content/taxes/income-taxes/personal/credits/basic': '2026-04-20',
+    'https://www.ontario.ca/page/ontario-dividend-tax-credit': '2026-04-27',
+    'https://www2.gnb.ca/content/gnb/en/departments/finance/taxes/dividend_tax_credit.html': '2018-01-23',
+}
+WATCHED.update(PERSONAL_WATCHED)
 
 
 def home() -> Path:
@@ -67,7 +80,10 @@ def _save(s: dict) -> None:
 
 
 def modified(html: str) -> str:
-    m = re.search(r'dcterms\.modified"[^>]*content="([\d-]{10})"', html) or re.search(r'<gcds-date-modified>\s*([\d-]{10})', html)
+    # canada.ca (dcterms.modified or <gcds-date-modified>), gov.bc.ca (DCTERMS.modified), gnb.ca (a date-time), ontario.ca
+    # (article:modified_time)
+    m = (re.search(r'(?:dcterms\.modified|article:modified_time)"[^>]*content="(\d{4}-\d{2}-\d{2})', html, re.I)
+         or re.search(r'<gcds-date-modified>\s*([\d-]{10})', html))
     return m.group(1) if m else ''
 
 

@@ -663,8 +663,683 @@ export const RATES = {
    "page": "https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/corporations/provincial-territorial-corporation-tax.html"
   },
   "personal": {
-   "what": "personal tax brackets and credits (not saved: use the payroll tables)",
-   "page": "tax_rates(topic=\"payroll\") once the T4127 files are loaded, else https://www.canada.ca/en/revenue-agency/services/tax/individuals/tax-rates-brackets.html"
+   "what": "personal tax for a year or province not in tax_rates(topic=\"personal\"), and personal credits other than the basic personal and Canada employment amounts (topic personal stores annual brackets and those amounts; topic payroll is the T4127 withholding table, not annual tax)",
+   "page": "https://www.canada.ca/en/revenue-agency/services/tax/individuals/tax-rates-brackets.html"
   }
- }
+ },
+ "PERSONAL_CHECKED": "2026-12-18",
+ "PERSONAL_INDEX": "https://www.canada.ca/en/revenue-agency/services/tax/individuals/tax-rates-brackets.html",
+ "RQ_RATES": "https://www.revenuquebec.ca/en/citizens/income-tax-return/completing-your-income-tax-return/income-tax-rates/",
+ "PERSONAL": {
+  "2026": {
+   "federal": {
+    "brackets": [
+     [
+      "0",
+      "14"
+     ],
+     [
+      "58523",
+      "20.5"
+     ],
+     [
+      "117045",
+      "26"
+     ],
+     [
+      "181440",
+      "29"
+     ],
+     [
+      "258482",
+      "33"
+     ]
+    ],
+    "credit_rate_pct": "14",
+    "basic_personal_amount": {
+     "max": "16452",
+     "min": "14829",
+     "reduced_from": "181440",
+     "reduced_to": "258482"
+    },
+    "canada_employment_amount": "1501",
+    "dividend_tax_credit": {
+     "eligible": "6/11 of the gross-up (15.0198% of the grossed-up dividend)",
+     "non_eligible": "9/13 of the gross-up (9.0301% of the grossed-up dividend)"
+    },
+    "sources": [
+     "https://www.canada.ca/en/revenue-agency/services/tax/individuals/tax-rates-brackets/current-year.html",
+     "https://www.canada.ca/en/revenue-agency/services/tax/individuals/frequently-asked-questions-individuals/adjustment-personal-income-tax-benefit-amounts.html",
+     "https://laws-lois.justice.gc.ca/eng/acts/I-3.3/section-117.html",
+     "https://laws-lois.justice.gc.ca/eng/acts/I-3.3/section-121.html"
+    ]
+   },
+   "provinces": {
+    "ON": {
+     "name": "Ontario",
+     "brackets": [
+      [
+       "0",
+       "5.05"
+      ],
+      [
+       "53891",
+       "9.15"
+      ],
+      [
+       "107785",
+       "11.16"
+      ],
+      [
+       "150000",
+       "12.16"
+      ],
+      [
+       "220000",
+       "13.16"
+      ]
+     ],
+     "credit_rate_pct": "5.05",
+     "basic_personal_amount": "12989",
+     "dividend_tax_credit_pct": {
+      "eligible": "10",
+      "non_eligible": "2.9863"
+     },
+     "surtax": [
+      [
+       "5818",
+       "20"
+      ],
+      [
+       "7446",
+       "36"
+      ]
+     ],
+     "tax_reduction": {
+      "basic": "300",
+      "how": "2 x the basic amount minus Ontario tax (ON428 line 79), more with dependants"
+     },
+     "health_premium": [
+      [
+       "20000",
+       "36000",
+       "0",
+       "6",
+       "300"
+      ],
+      [
+       "36000",
+       "48000",
+       "300",
+       "6",
+       "450"
+      ],
+      [
+       "48000",
+       "72000",
+       "450",
+       "25",
+       "600"
+      ],
+      [
+       "72000",
+       "200000",
+       "600",
+       "25",
+       "750"
+      ],
+      [
+       "200000",
+       null,
+       "750",
+       "25",
+       "900"
+      ]
+     ],
+     "sources": [
+      "https://www.canada.ca/en/revenue-agency/services/tax/individuals/tax-rates-brackets/current-year.html",
+      "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/t4127-01-26e.pdf",
+      "https://www.canada.ca/en/revenue-agency/services/forms-publications/tax-packages-years/general-income-tax-benefit-package/ontario/5006-c.html",
+      "https://www.ontario.ca/page/ontario-dividend-tax-credit"
+     ]
+    },
+    "BC": {
+     "name": "British Columbia",
+     "brackets": [
+      [
+       "0",
+       "5.6"
+      ],
+      [
+       "50363",
+       "7.7"
+      ],
+      [
+       "100728",
+       "10.5"
+      ],
+      [
+       "115648",
+       "12.29"
+      ],
+      [
+       "140430",
+       "14.7"
+      ],
+      [
+       "190405",
+       "16.8"
+      ],
+      [
+       "265545",
+       "20.5"
+      ]
+     ],
+     "credit_rate_pct": "5.6",
+     "basic_personal_amount": "13216",
+     "dividend_tax_credit_pct": {
+      "eligible": "12",
+      "non_eligible": "1.96"
+     },
+     "tax_reduction": {
+      "max": "690",
+      "reduced_from": "25570",
+      "reduction_rate_pct": "3.56"
+     },
+     "notes": [
+      "BC Budget 2026 raised the first rate to 5.6% for 2026 and the BC tax reduction to $690; CRA's T4127 January 2026 payroll tables still show 5.06% (withholding only)."
+     ],
+     "sources": [
+      "https://www.canada.ca/en/revenue-agency/services/tax/individuals/tax-rates-brackets/current-year.html",
+      "https://www2.gov.bc.ca/gov/content/taxes/income-taxes/personal/tax-rates",
+      "https://www2.gov.bc.ca/gov/content/taxes/income-taxes/personal/credits/basic"
+     ]
+    },
+    "AB": {
+     "name": "Alberta",
+     "brackets": [
+      [
+       "0",
+       "8"
+      ],
+      [
+       "61200",
+       "10"
+      ],
+      [
+       "154259",
+       "12"
+      ],
+      [
+       "185111",
+       "13"
+      ],
+      [
+       "246813",
+       "14"
+      ],
+      [
+       "370220",
+       "15"
+      ]
+     ],
+     "credit_rate_pct": "8",
+     "basic_personal_amount": "22769",
+     "dividend_tax_credit_pct": {
+      "eligible": "8.12",
+      "non_eligible": "2.18"
+     },
+     "sources": [
+      "https://www.canada.ca/en/revenue-agency/services/tax/individuals/tax-rates-brackets/current-year.html",
+      "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/t4127-01-26e.pdf",
+      "https://kings-printer.alberta.ca/documents/Acts/a30.pdf"
+     ]
+    },
+    "SK": {
+     "name": "Saskatchewan",
+     "brackets": [
+      [
+       "0",
+       "10.5"
+      ],
+      [
+       "54532",
+       "12.5"
+      ],
+      [
+       "155805",
+       "14.5"
+      ]
+     ],
+     "credit_rate_pct": "10.5",
+     "basic_personal_amount": "20381",
+     "dividend_tax_credit_pct": {
+      "eligible": "11",
+      "non_eligible": "2.519"
+     },
+     "sources": [
+      "https://www.canada.ca/en/revenue-agency/services/tax/individuals/tax-rates-brackets/current-year.html",
+      "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/t4127-01-26e.pdf",
+      "https://www.saskatchewan.ca/residents/taxes-and-investments/personal-income-tax/personal-income-tax-structure"
+     ]
+    },
+    "MB": {
+     "name": "Manitoba",
+     "brackets": [
+      [
+       "0",
+       "10.8"
+      ],
+      [
+       "47000",
+       "12.75"
+      ],
+      [
+       "100000",
+       "17.4"
+      ]
+     ],
+     "credit_rate_pct": "10.8",
+     "basic_personal_amount": {
+      "max": "15780",
+      "min": "0",
+      "reduced_from": "200000",
+      "reduced_to": "400000"
+     },
+     "dividend_tax_credit_pct": {
+      "eligible": "8",
+      "non_eligible": "0.7835"
+     },
+     "notes": [
+      "Thresholds $47,000 and $100,000 for 2024 and later years, no longer indexed: Manitoba Income Tax Act s. 4.1(2) and (3) (read 2026-12-18). canada.ca's 2026 page shows $47,564 and $101,200; the Act is used here."
+     ],
+     "sources": [
+      "https://web2.gov.mb.ca/laws/statutes/ccsm/i010.php",
+      "https://www.canada.ca/en/revenue-agency/services/tax/individuals/tax-rates-brackets/current-year.html"
+     ]
+    },
+    "NB": {
+     "name": "New Brunswick",
+     "brackets": [
+      [
+       "0",
+       "9.4"
+      ],
+      [
+       "52333",
+       "14"
+      ],
+      [
+       "104666",
+       "16"
+      ],
+      [
+       "193861",
+       "19.5"
+      ]
+     ],
+     "credit_rate_pct": "9.4",
+     "basic_personal_amount": "13664",
+     "dividend_tax_credit_pct": {
+      "eligible": "14",
+      "non_eligible": "2.75"
+     },
+     "sources": [
+      "https://www.canada.ca/en/revenue-agency/services/tax/individuals/tax-rates-brackets/current-year.html",
+      "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/t4127-01-26e.pdf",
+      "https://www2.gnb.ca/content/gnb/en/departments/finance/taxes/dividend_tax_credit.html"
+     ]
+    },
+    "NS": {
+     "name": "Nova Scotia",
+     "brackets": [
+      [
+       "0",
+       "8.79"
+      ],
+      [
+       "30995",
+       "14.95"
+      ],
+      [
+       "61991",
+       "16.67"
+      ],
+      [
+       "97417",
+       "17.5"
+      ],
+      [
+       "157124",
+       "21"
+      ]
+     ],
+     "credit_rate_pct": "8.79",
+     "basic_personal_amount": "11932",
+     "dividend_tax_credit_pct": {
+      "eligible": "8.85",
+      "non_eligible": "1.5"
+     },
+     "sources": [
+      "https://www.canada.ca/en/revenue-agency/services/tax/individuals/tax-rates-brackets/current-year.html",
+      "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/t4127-01-26e.pdf",
+      "https://nslegislature.ca/legc/bills/65th_1st/1st_read/b068.htm"
+     ]
+    },
+    "PE": {
+     "name": "Prince Edward Island",
+     "brackets": [
+      [
+       "0",
+       "9.5"
+      ],
+      [
+       "33928",
+       "13.47"
+      ],
+      [
+       "65820",
+       "16.6"
+      ],
+      [
+       "106890",
+       "17.62"
+      ],
+      [
+       "142520",
+       "19"
+      ],
+      [
+       "200000",
+       "20"
+      ]
+     ],
+     "credit_rate_pct": "9.5",
+     "basic_personal_amount": "15000",
+     "dividend_tax_credit_pct": {
+      "eligible": "10.5",
+      "non_eligible": "1.3"
+     },
+     "notes": [
+      "The 20% bracket over $200,000 is on canada.ca's 2026 page and in PEI's Income Tax Act (2026 c. 12), not in CRA's T4127 January 2026 payroll tables."
+     ],
+     "sources": [
+      "https://www.canada.ca/en/revenue-agency/services/tax/individuals/tax-rates-brackets/current-year.html",
+      "https://www.princeedwardisland.ca/sites/default/files/0432/I-01-Income%20Tax%20Act_1.pdf"
+     ]
+    },
+    "NL": {
+     "name": "Newfoundland and Labrador",
+     "brackets": [
+      [
+       "0",
+       "8.7"
+      ],
+      [
+       "44678",
+       "14.5"
+      ],
+      [
+       "89354",
+       "15.8"
+      ],
+      [
+       "159528",
+       "17.8"
+      ],
+      [
+       "223340",
+       "19.8"
+      ],
+      [
+       "285319",
+       "20.8"
+      ],
+      [
+       "570638",
+       "21.3"
+      ],
+      [
+       "1141275",
+       "21.8"
+      ]
+     ],
+     "credit_rate_pct": "8.7",
+     "basic_personal_amount": "13094",
+     "dividend_tax_credit_pct": {
+      "eligible": "6.3",
+      "non_eligible": "3.2"
+     },
+     "notes": [
+      "Basic personal amount $13,094 for 2026 (CRA's T4127 January 2027 edition, What's new); the January 2026 payroll tables still had $11,188."
+     ],
+     "sources": [
+      "https://www.canada.ca/en/revenue-agency/services/tax/individuals/tax-rates-brackets/current-year.html",
+      "https://www.canada.ca/en/revenue-agency/services/forms-publications/payroll/t4127-payroll-deductions-formulas/t4127-jan/t4127-jan-payroll-deductions-formulas-computer-programs.html",
+      "https://www.assembly.nl.ca/legislation/sr/statutes/i01-1.htm"
+     ]
+    },
+    "YT": {
+     "name": "Yukon",
+     "brackets": [
+      [
+       "0",
+       "6.4"
+      ],
+      [
+       "58523",
+       "9"
+      ],
+      [
+       "117045",
+       "10.9"
+      ],
+      [
+       "181440",
+       "12.8"
+      ],
+      [
+       "500000",
+       "15"
+      ]
+     ],
+     "credit_rate_pct": "6.4",
+     "basic_personal_amount": "federal",
+     "canada_employment_amount": "federal",
+     "dividend_tax_credit_pct": {
+      "eligible": "12.02",
+      "non_eligible": "0.67"
+     },
+     "notes": [
+      "Yukon uses the federal basic personal amount (with its reduction) and the Canada employment amount."
+     ],
+     "sources": [
+      "https://www.canada.ca/en/revenue-agency/services/tax/individuals/tax-rates-brackets/current-year.html",
+      "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/t4127-01-26e.pdf",
+      "https://yukon.ca/en/yukon-income-tax"
+     ]
+    },
+    "NT": {
+     "name": "Northwest Territories",
+     "brackets": [
+      [
+       "0",
+       "5.9"
+      ],
+      [
+       "53003",
+       "8.6"
+      ],
+      [
+       "106009",
+       "12.2"
+      ],
+      [
+       "172346",
+       "14.05"
+      ]
+     ],
+     "credit_rate_pct": "5.9",
+     "basic_personal_amount": "18198",
+     "dividend_tax_credit_pct": {
+      "eligible": "11.5",
+      "non_eligible": "6"
+     },
+     "notes": [
+      "Dividend tax credit rates from the 2025 NT428 (no 2026 source found; the 2026 budget announced no tax changes)."
+     ],
+     "sources": [
+      "https://www.canada.ca/en/revenue-agency/services/tax/individuals/tax-rates-brackets/current-year.html",
+      "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/t4127-01-26e.pdf",
+      "https://www.canada.ca/en/revenue-agency/services/tax/individuals/topics/about-your-tax-return/tax-return/completing-a-tax-return/deductions-credits-expenses/line-40425-federal-dividend-tax-credit.html"
+     ]
+    },
+    "NU": {
+     "name": "Nunavut",
+     "brackets": [
+      [
+       "0",
+       "4"
+      ],
+      [
+       "55801",
+       "7"
+      ],
+      [
+       "111602",
+       "9"
+      ],
+      [
+       "181439",
+       "11.5"
+      ]
+     ],
+     "credit_rate_pct": "4",
+     "basic_personal_amount": "19659",
+     "dividend_tax_credit_pct": {
+      "eligible": "5.51",
+      "non_eligible": "2.61"
+     },
+     "notes": [
+      "Dividend tax credit rates from the 2025 NU428 (no 2026 source found; the 2026 budget announced no tax changes)."
+     ],
+     "sources": [
+      "https://www.canada.ca/en/revenue-agency/services/tax/individuals/tax-rates-brackets/current-year.html",
+      "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/t4127-01-26e.pdf",
+      "https://www.canada.ca/en/revenue-agency/services/tax/individuals/topics/about-your-tax-return/tax-return/completing-a-tax-return/deductions-credits-expenses/line-40425-federal-dividend-tax-credit.html"
+     ]
+    },
+    "QC": {
+     "name": "Quebec",
+     "brackets": [
+      [
+       "0",
+       "14"
+      ],
+      [
+       "54345",
+       "19"
+      ],
+      [
+       "108680",
+       "24"
+      ],
+      [
+       "132245",
+       "25.75"
+      ]
+     ],
+     "notes": [
+      "Brackets only (Revenu Quebec): Quebec credits, the QPP, QPIP and the federal Quebec abatement (T1 line 44000) are not stored. Quebec residents file a Quebec return (TP-1) with Revenu Quebec."
+     ],
+     "sources": [
+      "https://www.revenuquebec.ca/en/citizens/income-tax-return/completing-your-income-tax-return/income-tax-rates/"
+     ]
+    }
+   },
+   "cpp": {
+    "ympe": "74600",
+    "yampe": "85000",
+    "basic_exemption": "3500",
+    "rate_pct": "5.95",
+    "base_rate_pct": "4.95",
+    "first_additional_rate_pct": "1",
+    "cpp2_rate_pct": "4",
+    "max_contribution": "4230.45",
+    "cpp2_max_contribution": "416",
+    "sources": [
+     "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan/t4127-01-26e.pdf",
+     "https://www.canada.ca/en/revenue-agency/services/tax/registered-plans-administrators/pspa/mp-rrsp-dpsp-tfsa-limits-ympe.html"
+    ]
+   },
+   "rrsp": {
+    "rate_pct": "18",
+    "limit_this_year": "33810",
+    "limit_next_year": "35390",
+    "sources": [
+     "https://www.canada.ca/en/revenue-agency/services/tax/registered-plans-administrators/pspa/mp-rrsp-dpsp-tfsa-limits-ympe.html"
+    ]
+   }
+  },
+  "2027": {
+   "federal": {
+    "brackets": [
+     [
+      "0",
+      "14"
+     ],
+     [
+      "60044",
+      "20.5"
+     ],
+     [
+      "120088",
+      "26"
+     ],
+     [
+      "186157",
+      "29"
+     ],
+     [
+      "265203",
+      "33"
+     ]
+    ],
+    "credit_rate_pct": "14",
+    "basic_personal_amount": {
+     "max": "16879",
+     "min": "15214",
+     "reduced_from": "186157",
+     "reduced_to": "265203"
+    },
+    "canada_employment_amount": "1540",
+    "dividend_tax_credit": {
+     "eligible": "6/11 of the gross-up",
+     "non_eligible": "9/13 of the gross-up"
+    },
+    "sources": [
+     "https://www.canada.ca/en/revenue-agency/services/tax/individuals/frequently-asked-questions-individuals/adjustment-personal-income-tax-benefit-amounts.html",
+     "https://laws-lois.justice.gc.ca/eng/acts/I-3.3/section-117.html",
+     "https://laws-lois.justice.gc.ca/eng/acts/I-3.3/section-121.html"
+    ]
+   },
+   "provinces": {},
+   "not_yet": "Provincial and territorial 2027 figures are not stored: canada.ca publishes the 2027 rates page in January 2027. Until then, CRA's T4127 January 2027 payroll tables (tax_rates topic payroll) show the provinces' indexed withholding figures; check the province's budget for changes."
+  }
+ },
+ "PERSONAL_NOTES": [
+  "Annual figures for the T1 return for the tax year. The rate for a year is the one in force for the whole calendar year (the province of residence on December 31).",
+  "CRA's T4127 payroll tables (topic payroll) are for WITHHOLDING: they keep a province's January figures when the province changes a rate or credit later in the year, so they can differ from these.",
+  "Not stored: credits other than the basic personal amount and Canada employment amount (age, pension, spouse, dependants, medical, donations...), the alternative minimum tax, the Quebec abatement, provincial low-income reductions other than Ontario's and BC's tax reductions."
+ ],
+ "PAYROLL_NOTE": "T4127 is CRA's payroll WITHHOLDING table: it keeps a province's January figures when the province changes a rate or credit later in the year (BC 2026: 5.06% in T4127, 5.6% for the year). For the tax on a T1 return use tax_rates(topic=\"personal\").",
+ "PERSONAL_PAGES": [
+  "https://www.canada.ca/en/revenue-agency/services/tax/individuals/frequently-asked-questions-individuals/adjustment-personal-income-tax-benefit-amounts.html",
+  "https://www.canada.ca/en/revenue-agency/services/tax/individuals/tax-rates-brackets.html",
+  "https://www.canada.ca/en/revenue-agency/services/tax/individuals/tax-rates-brackets/current-year.html",
+  "https://www.ontario.ca/page/ontario-dividend-tax-credit",
+  "https://www2.gnb.ca/content/gnb/en/departments/finance/taxes/dividend_tax_credit.html",
+  "https://www2.gov.bc.ca/gov/content/taxes/income-taxes/personal/credits/basic",
+  "https://www2.gov.bc.ca/gov/content/taxes/income-taxes/personal/tax-rates"
+ ]
 };
