@@ -1,0 +1,10 @@
+{
+  "name": "acquill-canadian-tax",
+  "version": "0.5.0",
+  "description": "Read-only Canadian tax research: CRA guidance, Income Tax Act, Excise Tax Act and Regulations sections, Canadian tax cases, dated rates and tax calculators, from the hosted Acquill Canadian Tax MCP server.",
+  "mcpServers": {
+    "acquill-canadian-tax": {
+      "httpUrl": "https://tax.acquill.com/mcp"
+    }
+  }
+}
