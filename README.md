@@ -42,7 +42,7 @@ the structured result; all are read-only, reach nothing outside the Worker, and 
 | `cca_schedule` | CCA schedule for one asset | CCA year by year for one asset: half-year rule, AIIP, immediate expensing, class 10.1/54 caps, a sale. |
 | `schedule_8` | Schedule 8 CCA for every class | The T2 Schedule 8 for a year, class by class, with recapture and terminal losses. |
 | `auto_benefit` | Automobile standby charge and operating benefit | The taxable benefit for an employer-provided car (2025 or 2026). |
-| `gifi_map` | Trial balance to GIFI | Maps a trial balance (CSV text, up to 2 MB and 5,000 rows) to GIFI codes, checks it, and builds the GIFI import file. |
+| `gifi_map` | Trial balance to GIFI | Maps a trial balance (CSV text, up to 2 MB and 1,000 rows; split bigger ones into balance sheet and income statement) to GIFI codes, checks it, and builds the GIFI import file. |
 | `corporate_rate_prorated` | Prorated corporate tax rate | Combined rates for a taxation year that spans a rate change. |
 | `corporate_instalments` | Corporate tax instalments | Monthly or quarterly instalments under the three methods, with due dates. |
 | `t2_deadlines` | T2 filing and payment deadlines | T2, balance-due, instalment, slip and GST/HST dates for a year-end. |

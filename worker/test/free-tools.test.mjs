@@ -95,6 +95,6 @@ test('calculator tools: declared, read-only, and bad input is a readable error',
   assert.equal(calculatorTools.length, 12);
   for (const t of calculatorTools) { assert.ok(t.title && t.description.length > 200, t.name); }
   assert.throws(() => runCalculator('corporate_tax', { province: 'ON', year_end: '2026-02-30', year_start: '', income: 1 }), /not a date/);
-  assert.throws(() => runCalculator('gifi_map', { csv: 'x\n'.repeat(6000), overrides: {} }), /more than 5,000 rows/);
+  assert.throws(() => runCalculator('gifi_map', { csv: 'x\n'.repeat(6000), overrides: {} }), /more than 1,000 rows/);
   assert.equal(MAX_CSV, 2 * 1024 * 1024);
 });
