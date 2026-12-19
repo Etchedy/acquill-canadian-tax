@@ -207,7 +207,8 @@ the Schedule 100 balance sheet and Schedule 125 income statement, balance checks
 ProFile, Taxprep, DT Max and others import. GST/HST accounts and shareholder accounts are netted by default. Codes and names
 are from CRA guide RC4088. overrides sets a code by account number or name ("-" leaves an account out). Leaves out: Excel files
 (send CSV text), Schedule 141 notes, farming detail beyond the codes. Check each suggestion before filing. Limits: ${MAX_CSV / 1048576} MB of
-CSV, ${MAX_ROWS.toLocaleString('en-CA')} rows. For a bigger trial balance, send it in two calls: the balance sheet accounts, then the income statement accounts.`,
+CSV, ${MAX_ROWS.toLocaleString('en-CA')} rows. For a bigger trial balance, send it in two calls (balance sheet accounts, then income statement accounts), or use the free web page
+https://acquill.com/free-tools/gifi-mapper, which runs in the person's browser with no row limit.`,
     input: {
       csv: z.string().min(1).max(MAX_CSV).describe('The trial balance as CSV (or tab-separated) text, with its header row'),
       overrides: z.record(z.string().max(200), z.string().regex(/^(\d{4}|-)$/)).default({}).describe('GIFI code by account number or account name, e.g. {"1060": "1002"}; "-" to leave out'),
@@ -221,7 +222,7 @@ CSV, ${MAX_ROWS.toLocaleString('en-CA')} rows. For a bigger trial balance, send 
     run: a => {
       const yearEnd = checkDate('year_end', a.year_end, { optional: true });
       if (Object.keys(a.overrides).length > 5000) bad('overrides: at most 5,000 accounts');
-      let rows = 1; for (let i = 0; i < a.csv.length; i++) if (a.csv.charCodeAt(i) === 10 && ++rows > MAX_ROWS) bad(`The trial balance has more than ${MAX_ROWS.toLocaleString('en-CA')} rows. Send it in two calls instead: the balance sheet accounts, then the income statement accounts.`);
+      let rows = 1; for (let i = 0; i < a.csv.length; i++) if (a.csv.charCodeAt(i) === 10 && ++rows > MAX_ROWS) bad(`The trial balance has more than ${MAX_ROWS.toLocaleString('en-CA')} rows. Send it in two calls (balance sheet accounts, then income statement accounts), or use the free web page https://acquill.com/free-tools/gifi-mapper, which has no row limit.`);
       const o = C.gifiMap({ csv: a.csv, overrides: a.overrides, openingRE: a.opening_retained_earnings, netIncome: a.net_income, company: a.company, yearEnd,
         netSalesTax: a.net_sales_tax, netShareholder: a.net_shareholder });
       if (!o.accounts.length) bad('No accounts found: the CSV needs account names and debit and credit (or balance) columns.');
