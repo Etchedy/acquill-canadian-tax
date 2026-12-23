@@ -1,13 +1,13 @@
 // End-to-end check of a running Worker (local `npm run dev`, or the deployed URL):
 //   node test/smoke.mjs [base-url]            default http://127.0.0.1:8787
 // Calls every tool once over MCP (live CRA, Justice Canada and A2AJ), checks the error paths, the public
-// pages, /health and the Origin rule. Exits non-zero on the first failure.
+// pages, /health and the Origin rule. Exits non-zero on the first failure. Its calls count as "acquill-test" in `npm run usage`.
 import assert from 'node:assert/strict';
 
 const BASE = (process.argv[2] || 'http://127.0.0.1:8787').replace(/\/$/, '');
 let id = 0;
 async function rpc(method, params = {}, headers = {}) {
-  const r = await fetch(BASE + '/mcp', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...headers },
+  const r = await fetch(BASE + '/mcp', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'user-agent': 'acquill-test/1.0', ...headers },
     body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }) });
   return { status: r.status, body: await r.json() };
 }

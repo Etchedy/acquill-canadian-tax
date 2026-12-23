@@ -11,6 +11,7 @@ test('clientName keeps only the kind of app', () => {
   assert.equal(name('python-httpx/0.27', '160.79.112.12'), 'python-httpx');
   assert.equal(name('openai-mcp/1.0.0'), 'chatgpt');
   assert.equal(name('node'), 'node');
+  assert.equal(name('acquill-test/1.0'), 'acquill-test');
   assert.equal(name('someone@example.com'), 'unknown');
   assert.equal(clientName(new Headers()), 'unknown');
 });

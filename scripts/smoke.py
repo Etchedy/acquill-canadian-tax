@@ -12,7 +12,7 @@ from mcp.client.streamable_http import streamable_http_client
 
 async def run(url):
     report={'checked_at':datetime.now(timezone.utc).isoformat(),'endpoint':url,'checks':[]}
-    async with httpx.AsyncClient(timeout=120,trust_env=False) as client:
+    async with httpx.AsyncClient(timeout=120,trust_env=False,headers={'user-agent':'acquill-test/1.0'}) as client:
         async with streamable_http_client(url,http_client=client) as (read,write,_):
             async with ClientSession(read,write) as session:
                 hello=await session.initialize()
