@@ -20,7 +20,8 @@ CACHE_LOCAL = ('<p>The application stores a local index of public CRA content. I
                'their TTL, normally one hour (30 minutes for official statutory sections), and are removed on later eviction or process '
                'restart. This is not a promise of immediate deletion at expiry.</p>')
 CACHE_HOSTED = ('<p>The service is hosted on Cloudflare Workers and stores an index of public CRA content in Cloudflare D1. It does not '
-                'intentionally persist users\' tool arguments or conversations. Upstream requests (including search terms sent to A2AJ) '
+                'intentionally persist users\' tool arguments or conversations. It keeps daily counts of how often each tool is used and by which '
+                'app (for example Claude or ChatGPT), without questions, answers or IP addresses. Upstream requests (including search terms sent to A2AJ) '
                 'and their responses can be held in the Worker\'s memory and Cloudflare\'s cache for up to one hour (30 minutes for '
                 'official statutory sections) so repeated requests are not re-sent. This is not a promise of immediate deletion at expiry.</p>')
 

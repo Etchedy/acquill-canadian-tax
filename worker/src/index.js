@@ -7,6 +7,7 @@ import { NAME, VERSION, Index, Laws, Research, Web, InputError, UpstreamError } 
 import { render } from './pages.js';
 import { taxRates } from './rates.js';
 import { registerCalculators } from './free-tools.js';
+import { clientName, countCall } from './usage.js';
 
 const INSTRUCTIONS = `Canadian public tax research. Search before retrieving; use short results and selected passages.
 Establish relevant facts and tax year. CRA content is administrative guidance; statutes and judgments are separately labelled.
@@ -36,8 +37,10 @@ const fail = message => ({ content: [{ type: 'text', text: message }], isError: 
 const run = fn => async args => { try { return json(await fn(args)); } catch (e) { if (e instanceof InputError) return fail(e.message); throw e; } };
 const int = (min, max) => z.number().int().min(min).max(max);
 
-export function buildServer(research) {
+export function buildServer(research, onCall = () => {}) {
   const server = new McpServer({ name: NAME, version: VERSION }, { instructions: INSTRUCTIONS });
+  const register = server.registerTool.bind(server);
+  server.registerTool = (name, config, fn) => register(name, config, (...args) => { onCall(name); return fn(...args); });
   const tool = (name, title, description, inputSchema, fn) =>
     server.registerTool(name, { title, description, inputSchema, annotations: { title, ...READ }, _meta: { securitySchemes: [{ type: 'noauth' }] } }, run(fn));
 
@@ -114,7 +117,7 @@ const html = (body, status = 200) => new Response(body, { status, headers: { 'co
 const jsonResponse = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url), research = new Research(new Index(env.DB), web, new Laws(env.DB));
     const pages = { '/': 'home', '/docs': 'docs', '/privacy': 'privacy', '/terms': 'terms', '/support': 'support' };
     if (url.pathname === '/mcp' || url.pathname === '/mcp/') {
@@ -126,7 +129,8 @@ export default {
       if (!originAllowed(request.headers.get('origin'), env, url)) return jsonResponse({ jsonrpc: '2.0', error: { code: -32000, message: 'Origin not allowed' }, id: null }, 403);
       if (+(request.headers.get('content-length') || 0) > MAX_BODY) return jsonResponse({ jsonrpc: '2.0', error: { code: -32000, message: 'Request body too large' }, id: null }, 413);
       const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
-      const server = buildServer(wrapDocument(research));
+      const client = clientName(request.headers);
+      const server = buildServer(wrapDocument(research), tool => ctx.waitUntil(countCall(env.DB, client, tool)));
       await server.connect(transport);
       return transport.handleRequest(request);
     }

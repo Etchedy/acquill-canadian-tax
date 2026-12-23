@@ -72,3 +72,12 @@ CREATE TABLE IF NOT EXISTS watch (
   value TEXT,
   checked TEXT
 );
+
+-- Tool calls per day by tool and kind of app (src/usage.js). Counts only: no questions, answers or IP addresses.
+CREATE TABLE IF NOT EXISTS usage_daily (
+  day TEXT NOT NULL,
+  client TEXT NOT NULL,
+  tool TEXT NOT NULL,
+  calls INTEGER NOT NULL,
+  PRIMARY KEY (day, client, tool)
+) WITHOUT ROWID;
