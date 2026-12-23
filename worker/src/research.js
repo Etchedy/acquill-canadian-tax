@@ -389,9 +389,12 @@ export class Research {
     const law = LAWS[act];
     let files = {};
     try { files = this.laws ? await this.laws.files() : {}; } catch (e) { console.warn('law tables unavailable', String(e?.message || e)); }
-    const file = files[act];
+    let file = files[act], r = null;
     if (file) {
-      const r = await this.laws.section(act, key, asOf);
+      try { r = await this.laws.section(act, key, asOf); }
+      catch (e) { console.warn('law sections unavailable', String(e?.message || e)); file = null; }
+    }
+    if (file) {
       if (!r) {
         const versions = await this.laws.versions(act, key);
         if (!versions.length) return { status: 'not_found', act, section: key, detail: `No ${key} in the ${law.title} (consolidation of ${file.consolidated}), current or since ${file.earliest_consolidation}.` };
@@ -410,9 +413,9 @@ export class Research {
         ...window(r.text, start, maxChars) };
     }
     // Not loaded yet (or the database is unavailable): A2AJ's copy of the same Justice Canada XML, current text only.
-    if (asOf) return { status: 'source_unavailable', detail: 'Dated wordings are not loaded yet; ask without as_of for the current text.' };
+    if (asOf) return { status: 'source_unavailable', detail: 'Dated wordings are not available right now; ask without as_of for the current text.' };
     const [rows, retrieved] = await this.a2aj('fetch', { doc_type: 'laws', citation: law.a2aj, section: key, start_char: start, end_char: start + maxChars });
-    const r = rows[0];
+    r = rows[0];
     if (!r || !r.unofficial_text_en) return { status: 'not_found', act, section: key };
     const text = r.unofficial_text_en;
     return { status: 'ok', title: `${law.title}, ${lawLabel(key)}`, act, section: key, source_url: lawUrl(act, key), source_type: 'legislation',
