@@ -8,7 +8,7 @@
     "deploy": "wrangler deploy --env=\"\"",
     "pages": "python ../scripts/build_worker_pages.py",
     "smoke": "node test/smoke.mjs",
-    "test": "node --test test/free-tools.test.mjs",
+    "test": "node --test test/free-tools.test.mjs test/research.test.mjs",
     "free-tools": "node ../scripts/build_free_tools.mjs"
   },
   "dependencies": {

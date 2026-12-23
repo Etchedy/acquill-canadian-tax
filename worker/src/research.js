@@ -148,9 +148,11 @@ export class Index {
     const words = (query.match(/[\p{L}\p{M}\p{N}]+/gu) || []).filter(w => !STOP.has(w.toLowerCase()));
     if (!words.length) return [];
     const terms = words.slice(0, 30).map(w => '"' + w + '"');
-    const sql = `SELECT d.id, d.url, d.title, d.modified, d.retrieved, b.position, b.text, bm25(passages, 5, 1) AS rank
-      FROM passages JOIN blocks b ON b.id = passages.rowid JOIN documents d ON d.id = b.doc_id
-      WHERE passages MATCH ? ORDER BY rank LIMIT 500`;
+    // Rank and limit inside the full-text index, then read only those 500 passages. Joining first reads every matching
+    // passage (up to 140,000 rows for one broad query), which used up D1's free 5 million rows a day on Dec 23 2026.
+    const sql = `SELECT d.id, d.url, d.title, d.modified, d.retrieved, b.position, b.text, p.score AS rank
+      FROM (SELECT rowid AS i, rank AS score FROM passages WHERE passages MATCH ? AND rank MATCH 'bm25(5.0, 1.0)' ORDER BY rank LIMIT 500) p
+      JOIN blocks b ON b.id = p.i JOIN documents d ON d.id = b.doc_id ORDER BY p.score`;
     let rows = (await this.db.prepare(sql).bind(terms.join(' AND ')).all()).results;
     // Passages with every word first; then, only if too few, broader recall ranked by how many of the words each
     // passage holds (a plain OR ranks a passage with one rare word above one with all but one).
@@ -258,9 +260,15 @@ export class Research {
       if (kind === 'cra') {
         if (language !== 'en') return { source: kind, status: 'outside_coverage', results: [], detail: 'CRA index currently covers English publications only.' };
         if (startDate || endDate) return { source: kind, status: 'unsupported_filter', results: [], detail: 'CRA index has modified dates, not verified effective dates. Search CRA separately without date filters.' };
-        let q = query, hits = await this.index.search(query, limit, offset);
-        if (hits.length < 2 && expanded(query) !== query) { q = expanded(query); hits = await this.index.search(q, limit, offset); }
-        const coverage = await this.index.coverage();
+        let q = query, hits, coverage;
+        try {
+          hits = await this.index.search(query, limit, offset);
+          if (hits.length < 2 && expanded(query) !== query) { q = expanded(query); hits = await this.index.search(q, limit, offset); }
+          coverage = await this.index.coverage();
+        } catch (e) { // the database is down or over its daily limit: the other sources still answer
+          console.warn('CRA index unavailable', String(e?.message || e));
+          return { source: kind, status: 'source_unavailable', results: [], detail: 'The CRA index is temporarily unavailable. Read a known page with get_cra_publication, or try again later.' };
+        }
         return { source: kind, status: hits.length ? 'ok' : (coverage.documents ? 'no_matches' : 'index_empty'), query_used: q, results: hits, coverage,
           next_offset: hits.length === limit ? offset + limit : null };
       }
