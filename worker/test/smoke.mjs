@@ -181,9 +181,9 @@ for (const [name, args, message] of [
 }
 ok('error paths', '15 invalid requests rejected with readable messages');
 
-{ const r = await fetch(BASE + '/mcp/team', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'user-agent': 'acquill-team-check/1.0' },
+{ const r = await fetch(BASE + '/mcp/team', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'user-agent': 'acquill-test/1.0' },
     body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method: 'tools/call', params: { name: 'tax_rates', arguments: { topic: 'dividends' } } }) });
-  assert.equal(r.status, 200); assert.ok(!(await r.json()).result.isError); ok('/mcp/team', 'answers like /mcp (its calls are not counted)'); }
+  assert.equal(r.status, 200); assert.ok(!(await r.json()).result.isError); ok('/mcp/team', 'answers like /mcp'); }
 
 const blocked = await rpc('tools/list', {}, { origin: 'https://evil.example' });
 assert.equal(blocked.status, 403);

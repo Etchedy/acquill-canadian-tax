@@ -7,7 +7,7 @@ import { NAME, VERSION, Index, Laws, Research, Web, InputError, UpstreamError } 
 import { render } from './pages.js';
 import { taxRates } from './rates.js';
 import { registerCalculators } from './free-tools.js';
-import { clientName, countCall, topicOf } from './usage.js';
+import { callerName, countCall, topicOf } from './usage.js';
 import { saveFeedback } from './feedback.js';
 
 const INSTRUCTIONS = `Canadian public tax research. Search before retrieving; use short results and selected passages.
@@ -121,7 +121,7 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url), research = new Research(new Index(env.DB), web, new Laws(env.DB));
     const pages = { '/': 'home', '/docs': 'docs', '/privacy': 'privacy', '/terms': 'terms', '/support': 'support', '/feedback': 'feedback' };
-    // /mcp/team is the same endpoint for Richard's and Milo's own use: its calls are not counted (usage.js).
+    // /mcp/team is the same endpoint for Richard's and Milo's own use: its calls are counted apart, as team-... (usage.js).
     const team = /^\/mcp\/team\/?$/.test(url.pathname);
     if (team || url.pathname === '/mcp' || url.pathname === '/mcp/') {
       // A person opening the address in a browser gets the how-to-connect page, not the protocol's 406 error.
@@ -132,8 +132,8 @@ export default {
       if (!originAllowed(request.headers.get('origin'), env, url)) return jsonResponse({ jsonrpc: '2.0', error: { code: -32000, message: 'Origin not allowed' }, id: null }, 403);
       if (+(request.headers.get('content-length') || 0) > MAX_BODY) return jsonResponse({ jsonrpc: '2.0', error: { code: -32000, message: 'Request body too large' }, id: null }, 413);
       const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
-      const client = clientName(request.headers);
-      const server = buildServer(wrapDocument(research), (tool, args) => { if (!team) ctx.waitUntil(countCall(env.DB, client, tool, topicOf(tool, args))); });
+      const client = callerName(request.headers, team);
+      const server = buildServer(wrapDocument(research), (tool, args) => ctx.waitUntil(countCall(env.DB, client, tool, topicOf(tool, args))));
       await server.connect(transport);
       return transport.handleRequest(request);
     }

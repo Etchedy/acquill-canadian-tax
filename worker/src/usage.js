@@ -1,6 +1,6 @@
 // Daily counts of tool calls: which tool, and which kind of app asked (usage_daily in schema.sql), and which
 // area of tax it was about (topics_daily). Nothing else is kept: no questions, answers, IP addresses or times of day. `npm run usage` prints the last 14 days.
-// /mcp/team (Richard and Milo) works the same and is not counted.
+// /mcp/team (Richard's and Milo's own use) works the same and is counted apart, as "team-claude", "team-cursor"....
 // Our own tests send the user agent "acquill-test/1.0" (curl: -A acquill-test/1.0), so they stay apart from real use.
 
 // Claude's connector traffic comes from this Anthropic range (see DEPLOY-CLOUDFLARE.md). Looked at, never stored.
@@ -11,6 +11,7 @@ export function clientName(headers) {
   if (agent.includes('claude-code')) return 'claude-code';
   if (agent.includes('claude') || fromAnthropic(headers.get('cf-connecting-ip') || '')) return 'claude';
   if (agent.includes('openai') || agent.includes('chatgpt')) return 'chatgpt';
+  if (agent.startsWith('team-')) return 'unknown'; // that prefix is ours (callerName)
   // Any other app: only the program's name from its user agent ("node", "python-httpx"), without version or details.
   return /^[a-z][a-z0-9._-]{0,29}(?=[/ ]|$)/.exec(agent)?.[0] || 'unknown';
 }
@@ -47,6 +48,12 @@ export function topicOf(tool, args = {}) {
     const law = tool === 'get_document' && /^law:(\w+)\/(.+)$/.exec(args.document_id);
     return law ? bySection(law[1], law[2]) : 'other';
   } catch { return 'other'; }
+}
+
+// The name a call is counted under. Our own tests keep their name on either address.
+export function callerName(headers, team) {
+  const name = clientName(headers);
+  return team && name !== 'acquill-test' ? 'team-' + name : name;
 }
 
 // Never lets a failed count fail the tool call.

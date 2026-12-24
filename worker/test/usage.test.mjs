@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clientName, countCall, topicOf } from '../src/usage.js';
+import { callerName, clientName, countCall, topicOf } from '../src/usage.js';
 
 const name = (agent, ip = '203.0.113.9') => clientName(new Headers({ 'user-agent': agent, 'cf-connecting-ip': ip }));
 
@@ -14,6 +14,13 @@ test('clientName keeps only the kind of app', () => {
   assert.equal(name('acquill-test/1.0'), 'acquill-test');
   assert.equal(name('someone@example.com'), 'unknown');
   assert.equal(clientName(new Headers()), 'unknown');
+});
+
+test('calls through /mcp/team are counted apart from everyone else', () => {
+  const from = agent => new Headers({ 'user-agent': agent });
+  assert.equal(callerName(from('Claude-User/1.0'), true), 'team-claude'); assert.equal(callerName(from('Claude-User/1.0'), false), 'claude');
+  assert.equal(callerName(from('team-claude/1.0'), false).startsWith('team-'), false); // nobody else can count as us by name
+  assert.equal(callerName(from('acquill-test/1.0'), true), 'acquill-test');
 });
 
 test('topicOf gives one area of tax and never the input', () => {
