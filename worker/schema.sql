@@ -81,3 +81,27 @@ CREATE TABLE IF NOT EXISTS usage_daily (
   calls INTEGER NOT NULL,
   PRIMARY KEY (day, client, tool)
 ) WITHOUT ROWID;
+-- The same calls by area of tax (corporate, personal, payroll, gst_hst, accounting_practice, other). Only the area is kept.
+CREATE TABLE IF NOT EXISTS topics_daily (
+  day TEXT NOT NULL,
+  client TEXT NOT NULL,
+  topic TEXT NOT NULL,
+  calls INTEGER NOT NULL,
+  PRIMARY KEY (day, client, topic)
+) WITHOUT ROWID;
+
+-- The form on the public pages (src/feedback.js): answers counted per day, and the emails of people who agreed to get mail.
+CREATE TABLE IF NOT EXISTS feedback_daily (
+  day TEXT NOT NULL,
+  use TEXT NOT NULL,
+  answers INTEGER NOT NULL,
+  PRIMARY KEY (day, use)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS signups (
+  email TEXT PRIMARY KEY,
+  use TEXT NOT NULL,
+  day TEXT NOT NULL,
+  consented_at TEXT NOT NULL,
+  consent TEXT NOT NULL
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS signups_day ON signups (day);

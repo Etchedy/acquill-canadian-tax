@@ -7,7 +7,8 @@ import { NAME, VERSION, Index, Laws, Research, Web, InputError, UpstreamError } 
 import { render } from './pages.js';
 import { taxRates } from './rates.js';
 import { registerCalculators } from './free-tools.js';
-import { clientName, countCall } from './usage.js';
+import { clientName, countCall, topicOf } from './usage.js';
+import { saveFeedback } from './feedback.js';
 
 const INSTRUCTIONS = `Canadian public tax research. Search before retrieving; use short results and selected passages.
 Establish relevant facts and tax year. CRA content is administrative guidance; statutes and judgments are separately labelled.
@@ -40,7 +41,7 @@ const int = (min, max) => z.number().int().min(min).max(max);
 export function buildServer(research, onCall = () => {}) {
   const server = new McpServer({ name: NAME, version: VERSION }, { instructions: INSTRUCTIONS });
   const register = server.registerTool.bind(server);
-  server.registerTool = (name, config, fn) => register(name, config, (...args) => { onCall(name); return fn(...args); });
+  server.registerTool = (name, config, fn) => register(name, config, (...args) => { onCall(name, args[0]); return fn(...args); });
   const tool = (name, title, description, inputSchema, fn) =>
     server.registerTool(name, { title, description, inputSchema, annotations: { title, ...READ }, _meta: { securitySchemes: [{ type: 'noauth' }] } }, run(fn));
 
@@ -119,8 +120,10 @@ const jsonResponse = (body, status = 200) => new Response(JSON.stringify(body), 
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url), research = new Research(new Index(env.DB), web, new Laws(env.DB));
-    const pages = { '/': 'home', '/docs': 'docs', '/privacy': 'privacy', '/terms': 'terms', '/support': 'support' };
-    if (url.pathname === '/mcp' || url.pathname === '/mcp/') {
+    const pages = { '/': 'home', '/docs': 'docs', '/privacy': 'privacy', '/terms': 'terms', '/support': 'support', '/feedback': 'feedback' };
+    // /mcp/team is the same endpoint for Richard's and Milo's own use: its calls are not counted (usage.js).
+    const team = /^\/mcp\/team\/?$/.test(url.pathname);
+    if (team || url.pathname === '/mcp' || url.pathname === '/mcp/') {
       // A person opening the address in a browser gets the how-to-connect page, not the protocol's 406 error.
       // MCP clients always accept text/event-stream (GET) or POST, so they never reach this.
       const accept = request.headers.get('accept') || '';
@@ -130,9 +133,13 @@ export default {
       if (+(request.headers.get('content-length') || 0) > MAX_BODY) return jsonResponse({ jsonrpc: '2.0', error: { code: -32000, message: 'Request body too large' }, id: null }, 413);
       const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
       const client = clientName(request.headers);
-      const server = buildServer(wrapDocument(research), tool => ctx.waitUntil(countCall(env.DB, client, tool)));
+      const server = buildServer(wrapDocument(research), (tool, args) => { if (!team) ctx.waitUntil(countCall(env.DB, client, tool, topicOf(tool, args))); });
       await server.connect(transport);
       return transport.handleRequest(request);
+    }
+    if (url.pathname === '/feedback' && request.method === 'POST') {
+      const [status, message] = await saveFeedback(request, env.DB);
+      return html(render(status === 200 ? 'thanks' : 'feedback', { contact: env.SUPPORT_EMAIL || '', live: !!env.PUBLIC_URL, message }), status);
     }
     if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405, headers: { allow: 'GET, HEAD' } });
     if (url.pathname === '/health') return jsonResponse({ status: 'ok', name: NAME, version: VERSION, cra_index: await research.index.coverage() });

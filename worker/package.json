@@ -8,8 +8,11 @@
     "deploy": "wrangler deploy --env=\"\"",
     "pages": "python ../scripts/build_worker_pages.py",
     "smoke": "node test/smoke.mjs",
-    "test": "node --test test/free-tools.test.mjs test/research.test.mjs test/usage.test.mjs",
+    "test": "node --test test/free-tools.test.mjs test/research.test.mjs test/usage.test.mjs test/feedback.test.mjs",
     "usage": "wrangler d1 execute acquill-tax-cra --env=\"\" --remote --command \"SELECT day, client, tool, calls FROM usage_daily WHERE day >= date('now', '-14 days') ORDER BY day DESC, calls DESC\"",
+    "topics": "wrangler d1 execute acquill-tax-cra --env=\"\" --remote --command \"SELECT day, client, topic, calls FROM topics_daily WHERE day >= date('now', '-14 days') ORDER BY day DESC, calls DESC\"",
+    "feedback": "wrangler d1 execute acquill-tax-cra --env=\"\" --remote --command \"SELECT use, sum(answers) AS answers, max(day) AS latest FROM feedback_daily GROUP BY use ORDER BY answers DESC\"",
+    "signups": "wrangler d1 execute acquill-tax-cra --env=\"\" --remote --command \"SELECT day, email, use FROM signups ORDER BY consented_at DESC\"",
     "free-tools": "node ../scripts/build_free_tools.mjs"
   },
   "dependencies": {

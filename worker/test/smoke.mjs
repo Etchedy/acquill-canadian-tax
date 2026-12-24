@@ -181,16 +181,24 @@ for (const [name, args, message] of [
 }
 ok('error paths', '15 invalid requests rejected with readable messages');
 
+{ const r = await fetch(BASE + '/mcp/team', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'user-agent': 'acquill-team-check/1.0' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method: 'tools/call', params: { name: 'tax_rates', arguments: { topic: 'dividends' } } }) });
+  assert.equal(r.status, 200); assert.ok(!(await r.json()).result.isError); ok('/mcp/team', 'answers like /mcp (its calls are not counted)'); }
+
 const blocked = await rpc('tools/list', {}, { origin: 'https://evil.example' });
 assert.equal(blocked.status, 403);
 const claude = await rpc('tools/list', {}, { origin: 'https://claude.ai' });
 assert.equal(claude.status, 200);
 ok('origin rule', 'other sites refused, claude.ai accepted');
 
-for (const [path, text] of [['/', 'Canadian tax sources'], ['/docs', 'Example prompts'], ['/privacy', 'Cloudflare'], ['/terms', 'Terms of use'], ['/support', 'hello@acquill.com']]) {
+for (const [path, text] of [['/', 'Canadian tax sources'], ['/docs', 'Example prompts'], ['/privacy', 'Cloudflare'], ['/terms', 'Terms of use'], ['/support', 'hello@acquill.com'], ['/feedback', 'What do you use it for']]) {
   const r = await fetch(BASE + path); assert.equal(r.status, 200, path); assert.match(await r.text(), new RegExp(text));
 }
 assert.equal((await fetch(BASE + '/nope')).status, 404);
+{ // The form refuses bad input; nothing here is saved.
+  const send = (body, site = 'same-origin') => fetch(BASE + '/feedback', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'sec-fetch-site': site }, body });
+  const noConsent = await send('use=other&email=a%40example.com'); assert.equal(noConsent.status, 400); assert.match(await noConsent.text(), /tick the box/);
+  assert.equal((await send('use=other', 'cross-site')).status, 403); ok('/feedback', 'needs consent for an email, refuses other sites'); }
 const health = await (await fetch(BASE + '/health')).json(); assert.equal(health.status, 'ok'); assert.equal(health.cra_index.documents, coverage.cra.documents);
 assert.equal((await fetch(BASE + '/.well-known/openai-apps-challenge')).status, 404);
 const registryAuth = await fetch(BASE + '/.well-known/mcp-registry-auth', { headers: { accept: 'text/plain', 'user-agent': 'mcp-registry/1.0' }, redirect: 'manual' });
