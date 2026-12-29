@@ -24,7 +24,22 @@ export function lawSection(section) {
   if (m) return 'schedule' + (m[1] ? '-' + m[1].toLowerCase() : '');
   return null;
 }
-const STOP = new Set(['the', 'a', 'of', 'for', 'and', 'is', 'what', 'how', 'to', 'in']);
+// Words that say nothing about the subject: a question sent as written would otherwise be matched on "when", "does", "allowed".
+const STOP = new Set(('the a an of for and or is are was were be been being what which who whom whose how when where why to in on at by with from as into '
+  + 'it its this that these those there their they them he she his her you your we our i my me do does did done can could may might must shall should will would '
+  + 'have has had if not no than then so such about under between during per any all each some most more much many one says say said mean means '
+  + 'work works working need needs use used using get gets show shows make makes made allowed still also only vs').split(' '));
+// The words of a question worth searching for, in order; everything when nothing else is left.
+export function searchWords(query) {
+  const all = query.match(/[\p{L}\p{M}\p{N}]+/gu) || [], keep = all.filter(w => !STOP.has(w.toLowerCase()) && !(w.length === 1 && !/\d/.test(w)));
+  return keep.length ? keep : all;
+}
+// Sections named in the query ("section 84.1", "s. 15(2)", "subsection 125(7)"): looked up directly, ahead of the word search.
+export function namedSections(query) {
+  const act = /\b(excise tax act|eta|gst|hst|input tax)\b/i.test(query) ? 'excise_tax_act' : /\bregulations?\b/i.test(query) ? 'income_tax_regulations' : 'income_tax_act';
+  const found = [...query.matchAll(/\b(?:sections?|subsections?|paragraphs?|ss?\.?)\s*(\d{1,4}(?:\.\d{1,4})?)/gi)].map(m => m[1]);
+  return [...new Set(found)].slice(0, 3).map(section => ({ act, section }));
+}
 const MAX_BYTES = 5_000_000;
 const USER_AGENT = 'AcquillCanadianTaxMCP/0.4 (+https://tax.acquill.com)';
 // canada.ca answers requests from Cloudflare's network with HTTP 520 unless they look like a normal client: an Accept
@@ -145,7 +160,7 @@ export class Index {
     return { ...doc, blocks: results.map(r => r.text) };
   }
   async search(query, limit = 5, offset = 0) {
-    const words = (query.match(/[\p{L}\p{M}\p{N}]+/gu) || []).filter(w => !STOP.has(w.toLowerCase()));
+    const words = searchWords(query);
     if (!words.length) return [];
     const terms = words.slice(0, 30).map(w => '"' + w + '"');
     // Rank and limit inside the full-text index, then read only those 500 passages. Joining first reads every matching
@@ -193,19 +208,24 @@ export class Laws {
     return results;
   }
   async search(query, limit = 5) {
-    const words = (query.match(/[\p{L}\p{M}\p{N}]+/gu) || []).filter(w => !STOP.has(w.toLowerCase()));
+    const words = searchWords(query);
     if (!words.length) return [];
     const terms = words.slice(0, 30).map(w => '"' + w + '"');
-    const sql = `SELECT s.act, s.section, s.marginal_note, s.heading, s.in_force_from, s.consolidated, p.text, bm25(law_search) AS rank
-      FROM law_search JOIN law_parts p ON p.rowid = law_search.rowid
+    // Rank and limit inside the full-text index first, then read only those parts: joining first read up to 8,000 rows for one
+    // broad question. Older wordings share the index, so the limit leaves room for them.
+    const sql = `SELECT s.act, s.section, s.marginal_note, s.heading, s.in_force_from, s.consolidated, p.text, r.score AS rank
+      FROM (SELECT rowid AS i, rank AS score FROM law_search WHERE law_search MATCH ? ORDER BY rank LIMIT 300) r
+      JOIN law_parts p ON p.rowid = r.i
       JOIN law_sections s ON s.act = p.act AND s.section = p.section AND s.in_force_from = p.in_force_from
-      WHERE law_search MATCH ? AND s.in_force_to IS NULL ORDER BY rank LIMIT 40`;
-    let rows = (await this.db.prepare(sql).bind(terms.join(' AND ')).all()).results;
-    if (new Set(rows.map(r => r.act + r.section)).size < limit) {
-      const more = (await this.db.prepare(sql).bind(terms.join(' OR ')).all()).results;
-      more.sort((a, b) => (matched(words, b.text) - matched(words, a.text)) || (a.rank - b.rank));
-      rows = rows.concat(more);
-    }
+      WHERE s.in_force_to IS NULL ORDER BY r.score`;
+    let rows = [];
+    for (const { act, section } of namedSections(query)) { const r = await this.section(act, section); if (r) rows.push({ ...r, rank: -1e6 }); }
+    const named = rows.length;
+    // A section whose own title holds the question's words is usually the one meant ("67.1 Expenses for food, etc.").
+    const better = r => r.rank - 4 * matched(words, `${r.marginal_note || ''} ${r.heading || ''}`) - 1.5 * matched(words, r.text);
+    const found = async match => (await this.db.prepare(sql).bind(match).all()).results.map(r => ({ ...r, rank: better(r) })).sort((a, b) => a.rank - b.rank);
+    rows = rows.concat(await found(terms.join(' AND ')));
+    if (new Set(rows.slice(named).map(r => r.act + r.section)).size < limit) rows = rows.concat(await found(terms.join(' OR ')));
     const seen = new Set(), out = [];
     for (const r of rows) {
       const key = r.act + '/' + r.section;
@@ -284,10 +304,15 @@ export class Research {
         const dtype = kind === 'cases' ? 'cases' : 'laws';
         let filters = source === kind ? datasets : '';
         if (!filters) filters = dtype === 'cases' ? 'TCC,FCA,FC,SCC' : 'LEGISLATION-FED,REGULATIONS-FED';
-        const queries = [query];
-        if (mode === 'thorough' && expanded(query) !== query) queries.push(expanded(query));
+        // A2AJ wants every word of the query: a whole question finds nothing, so it gets the question's key words, and fewer of them
+        // (the longest first) when that still finds nothing.
+        const plain = /["()]|\b(AND|OR|NOT|NEAR)\b/.test(query) ? query : searchWords(query).join(' ') || query;
+        const queries = [plain];
+        if (mode === 'thorough' && expanded(plain) !== plain) queries.push(expanded(plain));
+        const key = plain.split(' '), rarest = [...new Set(key)].sort((a, b) => b.length - a.length);
+        const fewer = plain === query && key.length < 3 ? [] : [5, 3].filter(n => n < rarest.length).map(n => key.filter(w => rarest.slice(0, n).includes(w)).join(' '));
         const results = [], seen = new Set();
-        for (const q of queries) {
+        for (let q = queries[0], n = 0; q; q = queries[++n] || (results.length < 2 && fewer.length ? (queries.push(fewer.shift()), queries[n]) : null)) {
           const args = { query: q, doc_type: dtype, size: limit, search_language: language, dataset: filters };
           if (startDate) args.start_date = startDate;
           if (endDate) args.end_date = endDate;
