@@ -4,7 +4,7 @@
 import { htmlDocument, clean } from './html.js';
 
 export const NAME = 'Acquill Canadian Tax';
-export const VERSION = '0.5.0';
+export const VERSION = '0.6.0';
 const ALIASES = { cca: 'capital cost allowance', itc: 'input tax credit', ccpc: 'Canadian controlled private corporation', gaar: 'general anti avoidance rule', hst: 'harmonized sales tax', gst: 'goods and services tax' };
 const ALLOWED = new Set(['www.canada.ca', 'api.a2aj.ca']);
 // Federal tax law loaded into D1 from Justice Canada's XML on GitHub (scripts/laws_d1.py). The Justice Laws pages
@@ -254,8 +254,17 @@ function matched(words, text) {
   }).length;
 }
 
+// Sources beside the CRA index, judgments and statutes (scripts/sources_ca.py).
+export const MORE = {
+  treaties: { kind: 'treaty', type: 'tax treaty', when: /\b(treat(y|ies)|conventions?|withh\w+|non-?residents?|resident of|permanent establishment|double tax\w*|foreign|part xiii|tie-?breaker|protocol)\b/i,
+    note: 'Check for later protocols and for the Multilateral Instrument (MLI), which changes many treaties without changing this text.' },
+  finance: { kind: 'finance', type: 'Department of Finance document', note: 'Budget and explanatory material: proposals can change before they are enacted. Check the current Act.' },
+  letters: { kind: 'letter', type: 'link to a CRA letter',
+    note: 'Address only: the letter is not copied here. Open source_url to read it. A CRA letter gives its view on one set of facts and does not bind the CRA for others.' },
+};
+
 export class Research {
-  constructor(index, web = new Web(), laws = null) { this.index = index; this.web = web; this.laws = laws; }
+  constructor(index, web = new Web(), laws = null, library = null) { this.index = index; this.web = web; this.laws = laws; this.library = library; }
 
   async a2aj(path, params) {
     const [raw, retrieved] = await this.web.get('https://api.a2aj.ca/' + path, params);
@@ -269,14 +278,24 @@ export class Research {
   async search(query, source = 'all', mode = 'quick', limit = 5, language = 'en', datasets = '', startDate = '', endDate = '', offset = 0) {
     query = validateQuery(query);
     validateDates(startDate, endDate);
-    if (!['all', 'cra', 'cases', 'legislation'].includes(source) || !['quick', 'thorough'].includes(mode) || !['en', 'fr'].includes(language))
+    if (!['all', 'cra', 'cases', 'legislation', ...Object.keys(MORE)].includes(source) || !['quick', 'thorough'].includes(mode) || !['en', 'fr'].includes(language))
       throw new InputError('Unsupported source, mode or language');
     if (!(limit >= 1 && limit <= 10) || !(offset >= 0 && offset <= 1000)) throw new InputError('limit must be 1–10; offset must be 0–1000');
     if (offset && source !== 'cra') throw new InputError('Only CRA search supports offset; A2AJ has no documented offset parameter. Narrow the query or date range.');
     if (datasets.length > 250 || (datasets && !/^[A-Za-z0-9_, -]+$/.test(datasets))) throw new InputError('Invalid dataset codes');
     if (datasets && !['cases', 'legislation'].includes(source)) throw new InputError('Dataset filters require source cases or legislation');
-    const selected = source === 'all' ? ['cra', 'cases', 'legislation'] : [source];
+    // With `all`, the extra sources only join in when they have something to say, and with fewer results.
+    const extra = source !== 'all' || !this.library ? [] : Object.keys(MORE).filter(k => !MORE[k].when || MORE[k].when.test(query));
+    const selected = source === 'all' ? ['cra', 'cases', 'legislation', ...extra] : [source];
     const one = async kind => {
+      if (MORE[kind]) {
+        if (!this.library) return { source: kind, status: 'source_unavailable', results: [], detail: 'Not loaded.' };
+        try {
+          const words = searchWords(expanded(query)), hits = await this.library.search(words, [MORE[kind].kind], source === 'all' ? Math.min(limit, 3) : limit,
+            { need: source === 'all' ? Math.min(2, words.length) : 1 });
+          return { source: kind, status: hits.length ? 'ok' : 'no_matches', results: hits.map(h => ({ ...h, source_type: MORE[kind].type, ...(MORE[kind].note ? { note: MORE[kind].note } : {}) })) };
+        } catch (e) { console.warn('library unavailable', String(e?.message || e)); return { source: kind, status: 'source_unavailable', results: [], detail: 'Temporarily unavailable.' }; }
+      }
       if (kind === 'cra') {
         if (language !== 'en') return { source: kind, status: 'outside_coverage', results: [], detail: 'CRA index currently covers English publications only.' };
         if (startDate || endDate) return { source: kind, status: 'unsupported_filter', results: [], detail: 'CRA index has modified dates, not verified effective dates. Search CRA separately without date filters.' };
@@ -339,7 +358,7 @@ export class Research {
         throw e;
       }
     };
-    const parts = await Promise.all(selected.map(one));
+    const parts = (await Promise.all(selected.map(one))).filter(p => source !== 'all' || !MORE[p.source] || p.results.length);
     return { query, mode, sources: parts, research_notes: [
       'Search excerpts are discovery aids. Read relevant passages before relying on a source.',
       'CRA guidance is administrative interpretation. Verify applicable legislation, facts and tax year.',
@@ -353,6 +372,14 @@ export class Research {
     if (paragraphEnd != null && paragraphStart == null) throw new InputError('paragraph_end requires paragraph_start');
     if (paragraphStart != null && (paragraphStart < 1 || (paragraphEnd != null && paragraphEnd < paragraphStart))) throw new InputError('Invalid paragraph range');
     if (paragraphStart != null && (paragraphEnd || paragraphStart) - paragraphStart > 100) throw new InputError('Request at most 101 numbered paragraphs');
+    const more = Object.values(MORE).find(m => documentId.startsWith(m.kind + ':'));
+    if (more) {
+      if (paragraphStart != null) throw new InputError('Paragraph ranges apply only to judgments');
+      const r = this.library ? await this.library.get(documentId) : null;
+      if (!r) return { status: 'not_found', document_id: documentId };
+      return { status: 'ok', document_id: documentId, title: r.title, source_url: r.url, source_type: more.type, note: more.note,
+        publication_modified: r.modified, retrieved_at: r.retrieved, ...window(r.passages.join('\n\n'), start, maxChars) };
+    }
     if (documentId.startsWith('cra:')) {
       const r = await this.index.get(documentId);
       if (!r) return { status: 'not_found', document_id: documentId };
@@ -366,7 +393,7 @@ export class Research {
       if (paragraphStart != null) throw new InputError('Paragraph ranges apply only to judgments');
       return { document_id: documentId, ...await this.legislation(local[1], local[2], start, maxChars) };
     }
-    if (!documentId.startsWith('case:') && !documentId.startsWith('law:')) throw new InputError('Use an exact ID returned by search: cra:, case: or law:');
+    if (!documentId.startsWith('case:') && !documentId.startsWith('law:')) throw new InputError('Use an exact ID returned by search: cra:, case:, law:, treaty:, finance: or letter:');
     const dtype = documentId.startsWith('case:') ? 'cases' : 'laws';
     if (paragraphStart != null && dtype !== 'cases') throw new InputError('Paragraph ranges apply only to judgments');
     const [rows, retrieved] = await this.a2aj('fetch', { citation: documentId.slice(documentId.indexOf(':') + 1), doc_type: dtype, output_language: language });
@@ -476,6 +503,7 @@ export class Research {
 
   async coverage() {
     const out = { cra: await this.index.coverage(), checked_at: now() };
+    if (this.library) try { out.other_sources = await this.library.coverage(); } catch (e) { console.warn('library coverage unavailable', String(e?.message || e)); }
     try {
       const files = this.laws ? await this.laws.files() : {};
       out.tax_law = Object.keys(files).length ? { status: 'ok', source: 'Justice Canada consolidated XML (github.com/justicecanada/laws-lois-xml), checked weekly',

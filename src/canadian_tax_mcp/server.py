@@ -119,7 +119,7 @@ async def save_tax_lookup(topic: str, finding: str, applies_to: str, sources: li
 
 @mcp.custom_route('/health',methods=['GET'])
 async def health(request):
-    return JSONResponse({'status':'ok','name':NAME,'version':'0.5.0','cra_index':research.index.coverage()})
+    return JSONResponse({'status':'ok','name':NAME,'version':'0.6.0','cra_index':research.index.coverage()})
 
 @mcp.custom_route('/',methods=['GET'])
 async def homepage(request):return HTMLResponse(render('home'))

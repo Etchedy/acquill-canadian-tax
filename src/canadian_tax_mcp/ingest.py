@@ -16,7 +16,11 @@ PUB='/en/revenue-agency/services/forms-publications/publications/'
 # The guides accountants reach for most, beside the folios: T2, payroll, taxable benefits, employee or self-employed,
 # T4 and T4A slips, employment expenses, capital gains, business income, rental income, partnerships, trusts, GST/HST.
 GUIDES=['t4012','t4001','t4130','rc4110','rc4120','rc4157','t4044','t4037','t4002','t4036','t4068','t4013','rc4022',
-        'rc4027','rc4058','t4032','rc4082']
+        'rc4027','rc4058','t4032','rc4082',
+        # Added Dec 2026: non-profits (T1044), non-residents, newcomers, registered plans, farming, deaths, medical and disability
+        # credits, SR&ED, investment slips, charities, new housing and rental rebates, public service bodies, support payments, students.
+        't4117','t4058','t4055','t4144','t4145','t4061','t4040','t4079','t4003','t4011','rc4065','rc4064','t4088','t4015','t4033',
+        'rc4028','rc4052','rc4231','rc4034','rc4049','rc4081','rc4091','p102','p105','rc4177','rc4466','rc4649','t4005']
 SEEDS=[
  ROOT+'/en/revenue-agency/services/tax/technical-information/income-tax/income-tax-folios-index.html',
  ROOT+'/en/revenue-agency/services/tax/technical-information/technical-information-gst-hst/gst-hst-memoranda-series.html',
