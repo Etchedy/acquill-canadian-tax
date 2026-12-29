@@ -1,6 +1,6 @@
 {
   "name": "acquill-canadian-tax",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Read-only Canadian tax research: CRA guidance, Canadian tax cases, Income Tax Act sections (current or as of a past date), dated rates for every province, and 12 Canadian tax calculators.",
   "author": {
     "name": "Acquill (Meralvox Inc.)",

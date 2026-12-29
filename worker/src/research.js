@@ -4,7 +4,7 @@
 import { htmlDocument, clean } from './html.js';
 
 export const NAME = 'Acquill Canadian Tax';
-export const VERSION = '0.5.0';
+export const VERSION = '0.6.0';
 const ALIASES = { cca: 'capital cost allowance', itc: 'input tax credit', ccpc: 'Canadian controlled private corporation', gaar: 'general anti avoidance rule', hst: 'harmonized sales tax', gst: 'goods and services tax' };
 const ALLOWED = new Set(['www.canada.ca', 'api.a2aj.ca']);
 // Federal tax law loaded into D1 from Justice Canada's XML on GitHub (scripts/laws_d1.py). The Justice Laws pages
@@ -24,7 +24,22 @@ export function lawSection(section) {
   if (m) return 'schedule' + (m[1] ? '-' + m[1].toLowerCase() : '');
   return null;
 }
-const STOP = new Set(['the', 'a', 'of', 'for', 'and', 'is', 'what', 'how', 'to', 'in']);
+// Words that say nothing about the subject: a question sent as written would otherwise be matched on "when", "does", "allowed".
+const STOP = new Set(('the a an of for and or is are was were be been being what which who whom whose how when where why to in on at by with from as into '
+  + 'it its this that these those there their they them he she his her you your we our i my me do does did done can could may might must shall should will would '
+  + 'have has had if not no than then so such about under between during per any all each some most more much many one says say said mean means '
+  + 'work works working need needs use used using get gets show shows make makes made allowed still also only vs').split(' '));
+// The words of a question worth searching for, in order; everything when nothing else is left.
+export function searchWords(query) {
+  const all = query.match(/[\p{L}\p{M}\p{N}]+/gu) || [], keep = all.filter(w => !STOP.has(w.toLowerCase()) && !(w.length === 1 && !/\d/.test(w)));
+  return keep.length ? keep : all;
+}
+// Sections named in the query ("section 84.1", "s. 15(2)", "subsection 125(7)"): looked up directly, ahead of the word search.
+export function namedSections(query) {
+  const act = /\b(excise tax act|eta|gst|hst|input tax)\b/i.test(query) ? 'excise_tax_act' : /\bregulations?\b/i.test(query) ? 'income_tax_regulations' : 'income_tax_act';
+  const found = [...query.matchAll(/\b(?:sections?|subsections?|paragraphs?|ss?\.?)\s*(\d{1,4}(?:\.\d{1,4})?)/gi)].map(m => m[1]);
+  return [...new Set(found)].slice(0, 3).map(section => ({ act, section }));
+}
 const MAX_BYTES = 5_000_000;
 const USER_AGENT = 'AcquillCanadianTaxMCP/0.4 (+https://tax.acquill.com)';
 // canada.ca answers requests from Cloudflare's network with HTTP 520 unless they look like a normal client: an Accept
@@ -145,7 +160,7 @@ export class Index {
     return { ...doc, blocks: results.map(r => r.text) };
   }
   async search(query, limit = 5, offset = 0) {
-    const words = (query.match(/[\p{L}\p{M}\p{N}]+/gu) || []).filter(w => !STOP.has(w.toLowerCase()));
+    const words = searchWords(query);
     if (!words.length) return [];
     const terms = words.slice(0, 30).map(w => '"' + w + '"');
     // Rank and limit inside the full-text index, then read only those 500 passages. Joining first reads every matching
@@ -193,19 +208,24 @@ export class Laws {
     return results;
   }
   async search(query, limit = 5) {
-    const words = (query.match(/[\p{L}\p{M}\p{N}]+/gu) || []).filter(w => !STOP.has(w.toLowerCase()));
+    const words = searchWords(query);
     if (!words.length) return [];
     const terms = words.slice(0, 30).map(w => '"' + w + '"');
-    const sql = `SELECT s.act, s.section, s.marginal_note, s.heading, s.in_force_from, s.consolidated, p.text, bm25(law_search) AS rank
-      FROM law_search JOIN law_parts p ON p.rowid = law_search.rowid
+    // Rank and limit inside the full-text index first, then read only those parts: joining first read up to 8,000 rows for one
+    // broad question. Older wordings share the index, so the limit leaves room for them.
+    const sql = `SELECT s.act, s.section, s.marginal_note, s.heading, s.in_force_from, s.consolidated, p.text, r.score AS rank
+      FROM (SELECT rowid AS i, rank AS score FROM law_search WHERE law_search MATCH ? ORDER BY rank LIMIT 300) r
+      JOIN law_parts p ON p.rowid = r.i
       JOIN law_sections s ON s.act = p.act AND s.section = p.section AND s.in_force_from = p.in_force_from
-      WHERE law_search MATCH ? AND s.in_force_to IS NULL ORDER BY rank LIMIT 40`;
-    let rows = (await this.db.prepare(sql).bind(terms.join(' AND ')).all()).results;
-    if (new Set(rows.map(r => r.act + r.section)).size < limit) {
-      const more = (await this.db.prepare(sql).bind(terms.join(' OR ')).all()).results;
-      more.sort((a, b) => (matched(words, b.text) - matched(words, a.text)) || (a.rank - b.rank));
-      rows = rows.concat(more);
-    }
+      WHERE s.in_force_to IS NULL ORDER BY r.score`;
+    let rows = [];
+    for (const { act, section } of namedSections(query)) { const r = await this.section(act, section); if (r) rows.push({ ...r, rank: -1e6 }); }
+    const named = rows.length;
+    // A section whose own title holds the question's words is usually the one meant ("67.1 Expenses for food, etc.").
+    const better = r => r.rank - 4 * matched(words, `${r.marginal_note || ''} ${r.heading || ''}`) - 1.5 * matched(words, r.text);
+    const found = async match => (await this.db.prepare(sql).bind(match).all()).results.map(r => ({ ...r, rank: better(r) })).sort((a, b) => a.rank - b.rank);
+    rows = rows.concat(await found(terms.join(' AND ')));
+    if (new Set(rows.slice(named).map(r => r.act + r.section)).size < limit) rows = rows.concat(await found(terms.join(' OR ')));
     const seen = new Set(), out = [];
     for (const r of rows) {
       const key = r.act + '/' + r.section;
@@ -234,8 +254,17 @@ function matched(words, text) {
   }).length;
 }
 
+// Sources beside the CRA index, judgments and statutes (scripts/sources_ca.py).
+export const MORE = {
+  treaties: { kind: 'treaty', type: 'tax treaty', when: /\b(treat(y|ies)|conventions?|withh\w+|non-?residents?|resident of|permanent establishment|double tax\w*|foreign|part xiii|tie-?breaker|protocol)\b/i,
+    note: 'Check for later protocols and for the Multilateral Instrument (MLI), which changes many treaties without changing this text.' },
+  finance: { kind: 'finance', type: 'Department of Finance document', note: 'Budget and explanatory material: proposals can change before they are enacted. Check the current Act.' },
+  letters: { kind: 'letter', type: 'link to a CRA letter',
+    note: 'Address only: the letter is not copied here. Open source_url to read it. A CRA letter gives its view on one set of facts and does not bind the CRA for others.' },
+};
+
 export class Research {
-  constructor(index, web = new Web(), laws = null) { this.index = index; this.web = web; this.laws = laws; }
+  constructor(index, web = new Web(), laws = null, library = null) { this.index = index; this.web = web; this.laws = laws; this.library = library; }
 
   async a2aj(path, params) {
     const [raw, retrieved] = await this.web.get('https://api.a2aj.ca/' + path, params);
@@ -249,14 +278,24 @@ export class Research {
   async search(query, source = 'all', mode = 'quick', limit = 5, language = 'en', datasets = '', startDate = '', endDate = '', offset = 0) {
     query = validateQuery(query);
     validateDates(startDate, endDate);
-    if (!['all', 'cra', 'cases', 'legislation'].includes(source) || !['quick', 'thorough'].includes(mode) || !['en', 'fr'].includes(language))
+    if (!['all', 'cra', 'cases', 'legislation', ...Object.keys(MORE)].includes(source) || !['quick', 'thorough'].includes(mode) || !['en', 'fr'].includes(language))
       throw new InputError('Unsupported source, mode or language');
     if (!(limit >= 1 && limit <= 10) || !(offset >= 0 && offset <= 1000)) throw new InputError('limit must be 1–10; offset must be 0–1000');
     if (offset && source !== 'cra') throw new InputError('Only CRA search supports offset; A2AJ has no documented offset parameter. Narrow the query or date range.');
     if (datasets.length > 250 || (datasets && !/^[A-Za-z0-9_, -]+$/.test(datasets))) throw new InputError('Invalid dataset codes');
     if (datasets && !['cases', 'legislation'].includes(source)) throw new InputError('Dataset filters require source cases or legislation');
-    const selected = source === 'all' ? ['cra', 'cases', 'legislation'] : [source];
+    // With `all`, the extra sources only join in when they have something to say, and with fewer results.
+    const extra = source !== 'all' || !this.library ? [] : Object.keys(MORE).filter(k => !MORE[k].when || MORE[k].when.test(query));
+    const selected = source === 'all' ? ['cra', 'cases', 'legislation', ...extra] : [source];
     const one = async kind => {
+      if (MORE[kind]) {
+        if (!this.library) return { source: kind, status: 'source_unavailable', results: [], detail: 'Not loaded.' };
+        try {
+          const words = searchWords(expanded(query)), hits = await this.library.search(words, [MORE[kind].kind], source === 'all' ? Math.min(limit, 3) : limit,
+            { need: source === 'all' ? Math.min(2, words.length) : 1 });
+          return { source: kind, status: hits.length ? 'ok' : 'no_matches', results: hits.map(h => ({ ...h, source_type: MORE[kind].type, ...(MORE[kind].note ? { note: MORE[kind].note } : {}) })) };
+        } catch (e) { console.warn('library unavailable', String(e?.message || e)); return { source: kind, status: 'source_unavailable', results: [], detail: 'Temporarily unavailable.' }; }
+      }
       if (kind === 'cra') {
         if (language !== 'en') return { source: kind, status: 'outside_coverage', results: [], detail: 'CRA index currently covers English publications only.' };
         if (startDate || endDate) return { source: kind, status: 'unsupported_filter', results: [], detail: 'CRA index has modified dates, not verified effective dates. Search CRA separately without date filters.' };
@@ -284,10 +323,15 @@ export class Research {
         const dtype = kind === 'cases' ? 'cases' : 'laws';
         let filters = source === kind ? datasets : '';
         if (!filters) filters = dtype === 'cases' ? 'TCC,FCA,FC,SCC' : 'LEGISLATION-FED,REGULATIONS-FED';
-        const queries = [query];
-        if (mode === 'thorough' && expanded(query) !== query) queries.push(expanded(query));
+        // A2AJ wants every word of the query: a whole question finds nothing, so it gets the question's key words, and fewer of them
+        // (the longest first) when that still finds nothing.
+        const plain = /["()]|\b(AND|OR|NOT|NEAR)\b/.test(query) ? query : searchWords(query).join(' ') || query;
+        const queries = [plain];
+        if (mode === 'thorough' && expanded(plain) !== plain) queries.push(expanded(plain));
+        const key = plain.split(' '), rarest = [...new Set(key)].sort((a, b) => b.length - a.length);
+        const fewer = plain === query && key.length < 3 ? [] : [5, 3].filter(n => n < rarest.length).map(n => key.filter(w => rarest.slice(0, n).includes(w)).join(' '));
         const results = [], seen = new Set();
-        for (const q of queries) {
+        for (let q = queries[0], n = 0; q; q = queries[++n] || (results.length < 2 && fewer.length ? (queries.push(fewer.shift()), queries[n]) : null)) {
           const args = { query: q, doc_type: dtype, size: limit, search_language: language, dataset: filters };
           if (startDate) args.start_date = startDate;
           if (endDate) args.end_date = endDate;
@@ -314,7 +358,7 @@ export class Research {
         throw e;
       }
     };
-    const parts = await Promise.all(selected.map(one));
+    const parts = (await Promise.all(selected.map(one))).filter(p => source !== 'all' || !MORE[p.source] || p.results.length);
     return { query, mode, sources: parts, research_notes: [
       'Search excerpts are discovery aids. Read relevant passages before relying on a source.',
       'CRA guidance is administrative interpretation. Verify applicable legislation, facts and tax year.',
@@ -328,6 +372,14 @@ export class Research {
     if (paragraphEnd != null && paragraphStart == null) throw new InputError('paragraph_end requires paragraph_start');
     if (paragraphStart != null && (paragraphStart < 1 || (paragraphEnd != null && paragraphEnd < paragraphStart))) throw new InputError('Invalid paragraph range');
     if (paragraphStart != null && (paragraphEnd || paragraphStart) - paragraphStart > 100) throw new InputError('Request at most 101 numbered paragraphs');
+    const more = Object.values(MORE).find(m => documentId.startsWith(m.kind + ':'));
+    if (more) {
+      if (paragraphStart != null) throw new InputError('Paragraph ranges apply only to judgments');
+      const r = this.library ? await this.library.get(documentId) : null;
+      if (!r) return { status: 'not_found', document_id: documentId };
+      return { status: 'ok', document_id: documentId, title: r.title, source_url: r.url, source_type: more.type, note: more.note,
+        publication_modified: r.modified, retrieved_at: r.retrieved, ...window(r.passages.join('\n\n'), start, maxChars) };
+    }
     if (documentId.startsWith('cra:')) {
       const r = await this.index.get(documentId);
       if (!r) return { status: 'not_found', document_id: documentId };
@@ -341,7 +393,7 @@ export class Research {
       if (paragraphStart != null) throw new InputError('Paragraph ranges apply only to judgments');
       return { document_id: documentId, ...await this.legislation(local[1], local[2], start, maxChars) };
     }
-    if (!documentId.startsWith('case:') && !documentId.startsWith('law:')) throw new InputError('Use an exact ID returned by search: cra:, case: or law:');
+    if (!documentId.startsWith('case:') && !documentId.startsWith('law:')) throw new InputError('Use an exact ID returned by search: cra:, case:, law:, treaty:, finance: or letter:');
     const dtype = documentId.startsWith('case:') ? 'cases' : 'laws';
     if (paragraphStart != null && dtype !== 'cases') throw new InputError('Paragraph ranges apply only to judgments');
     const [rows, retrieved] = await this.a2aj('fetch', { citation: documentId.slice(documentId.indexOf(':') + 1), doc_type: dtype, output_language: language });
@@ -451,6 +503,7 @@ export class Research {
 
   async coverage() {
     const out = { cra: await this.index.coverage(), checked_at: now() };
+    if (this.library) try { out.other_sources = await this.library.coverage(); } catch (e) { console.warn('library coverage unavailable', String(e?.message || e)); }
     try {
       const files = this.laws ? await this.laws.files() : {};
       out.tax_law = Object.keys(files).length ? { status: 'ok', source: 'Justice Canada consolidated XML (github.com/justicecanada/laws-lois-xml), checked weekly',
