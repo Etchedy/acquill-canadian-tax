@@ -11,7 +11,7 @@ from bs4 import BeautifulSoup
 
 HEADERS = {'User-Agent': 'Mozilla/5.0 (compatible; AcquillTaxLibrary/1.0; public tax research)', 'Accept': 'text/html,application/xhtml+xml',
            'Accept-Language': 'en', 'Accept-Encoding': 'gzip'}
-SCHEMA = (Path(__file__).resolve().parents[1] / 'worker/library.sql')
+SCHEMA = Path(__file__).resolve().parents[1] / "worker/library.sql"
 CHUNK = 1100  # characters a passage aims for: long enough to hold a rule with its exception, short enough to quote
 
 
@@ -28,7 +28,8 @@ def fetch(url, tries=3):
 
 
 def words(el):
-    return re.sub(r'\s+', ' ', el.get_text(' ', strip=True)).strip()
+    text = re.sub('[\x80-\x9f]', lambda m: m.group().encode('latin-1').decode('cp1252', 'ignore'), el.get_text(' ', strip=True))  # old pages: Windows dashes and quotes
+    return re.sub(r'\s+', ' ', text).strip()
 
 
 def table_rows(el):
@@ -66,13 +67,27 @@ def sections(html, main='main', drop=''):
                     del path[k]
                 path[level] = t[:160]
             continue
-        for t in table_rows(el) if el.name == 'table' else [words(el)]:
+        # A table's caption often holds its year ("Resident tax rates 2026-27"): it becomes a heading of its own, so no row is read without it,
+        # and a table cut across passages repeats its first row.
+        caption, head = el.find('caption') if el.name == 'table' else None, None
+        if caption and words(caption):
+            flush()
+            path[7] = words(caption)[:160]
+        rows = table_rows(el) if el.name == 'table' else [words(el)]
+        if el.name == 'table' and rows and len(rows[0]) < 300:
+            head = rows[0]
+        for t in rows:
             if not t:
                 continue
             for i in range(0, len(t), 6000):  # a single enormous paragraph still becomes several passages
                 if buf and sum(map(len, buf)) + len(t[i:i + 6000]) > CHUNK:
                     flush()
+                    if head and t is not head:
+                        buf.append(head)
                 buf.append(t[i:i + 6000])
+        if 7 in path:
+            flush()
+            del path[7]
     flush()
     return title, out
 
@@ -82,8 +97,17 @@ def modified(html):
     return m.group(1)[:10] if m else None
 
 
+def updated(parts):
+    m = re.search(r'Last (?:updated|modified):? (\d{1,2}) (\w+) (\d{4})', parts[0][1] if parts else '')
+    try:
+        return time.strftime('%Y-%m-%d', time.strptime(' '.join(m.groups()), '%d %B %Y')) if m else None
+    except ValueError:
+        return None
+
+
 def open_db(path):
     db = sqlite3.connect(path, timeout=60)
+    db.execute('PRAGMA journal_mode=WAL'); db.execute('PRAGMA synchronous=OFF')
     db.executescript(SCHEMA.read_text(encoding='utf-8'))
     return db
 
@@ -128,9 +152,12 @@ def main():
         try:
             html = fetch(s['url'])
             title, parts = sections(html, s.get('main', 'main'), s.get('drop', ''))
-            if sum(len(t) for _, t in parts) < 300:
+            if sum(len(t) for _, t in parts) < s.get('least', 200):
                 raise ValueError('almost no text on the page')
-            put(db, s['kind'], s['url'], s.get('title') or title, parts, citation=s.get('citation'), modified_=modified(html))
+            title = s.get('title') or title
+            if s.get('context') and s['context'].lower() not in title.lower():
+                title += f" ({s['context']})"
+            put(db, s['kind'], s['url'], title, parts, citation=s.get('citation'), modified_=modified(html) or updated(parts))
             n += 1
             if n % 10 == 0:
                 print(n, 'stored', flush=True)
