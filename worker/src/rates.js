@@ -52,8 +52,8 @@ export function taxRates(topic = 'corporate', province = 'ON', yearStart = '', y
   if (watch.pages) {
     out.pages_last_checked = watch.pages_checked;
     for (const p of watch.pages.pages || []) if (p.changed) {
-      // a personal-tax page flags only topic personal, and the other pages only the other topics
-      if (RATES.PERSONAL_PAGES.includes(p.url) !== (topic === 'personal')) continue;
+      // a personal-tax page flags only topic personal, the other pages the other topics; none of them is payroll's source
+      if (topic === 'payroll' || RATES.PERSONAL_PAGES.includes(p.url) !== (topic === 'personal')) continue;
       out.look_up = true;
       out.why_look_up.push(`${p.url} changed on ${p.modified} (the stored rates were checked against ${p.baseline}): confirm on the page`);
     }
@@ -77,6 +77,15 @@ export function taxRates(topic = 'corporate', province = 'ON', yearStart = '', y
     out.payroll = { edition_effective: e.edition_effective, source: e.source, newer_edition_kept: editions.filter(k => k > day),
       brackets: rowsFor(t.rtsncmtrshldcnstnt), other_rates_and_amounts: rowsFor(t.thrrtsmnts), cpp_qpp: t['cpp-qpp-ttl'], ei: t.ei,
       how_to_read: 'Table 8.1: A = income thresholds, R/V = federal/provincial rates, K/KP = constants (tax = rate x income - constant). Table 8.2: basic personal amounts and other credits.' };
+    // A new edition takes effect every January 1 (T4127-JAN, 124th edition: "Effective January 1, 2027").
+    const have = e.edition_effective.slice(0, 4), want = day.slice(0, 4);
+    if (have !== want) {
+      out.look_up = true;
+      out.why_look_up.push(`these are the ${have} tables, not ${want}'s (not loaded here): read ${RATES.T4127}`);
+    } else if (!t.rtsncmtrshldcnstnt) {
+      out.look_up = true;
+      out.why_look_up.push('the file with the tax brackets is missing: read ' + e.source);
+    }
     if (prov === 'QC') out.payroll.note = e.note;
     out.payroll.withholding_only = RATES.PAYROLL_NOTE;
     return out;
@@ -99,14 +108,20 @@ export function taxRates(topic = 'corporate', province = 'ON', yearStart = '', y
   const end = d(yearEnd);
   let start;
   if (yearStart) start = d(yearStart);
-  else { const e = new Date(end); e.setUTCFullYear(e.getUTCFullYear() - 1); start = e.getTime() + DAY; }
+  else {
+    // the day after year-end, a year earlier: a year ending on February 28 or 29 starts on March 1
+    const after = new Date(end + DAY);
+    if (after.getUTCDate() === 1) { after.setUTCFullYear(after.getUTCFullYear() - 1); start = after.getTime(); }
+    else { const e = new Date(end); e.setUTCFullYear(e.getUTCFullYear() - 1); start = e.getTime() + DAY; }
+  }
   if (start > end) throw new InputError('year_start is after year_end');
   if (end > d(RATES.COVERS_UNTIL)) {
     out.look_up = true;
     out.why_look_up.push(`year-end after ${RATES.COVERS_UNTIL}: rates may have changed; read ${RATES.CRA_CORP} and ${RATES.CRA_PROV}`);
   }
   const prov = (province || '').toUpperCase();
-  out.taxation_year = { start: iso(start), end: iso(end), days: days(start, end) };
+  const n = days(start, end);
+  out.taxation_year = { start: iso(start), end: iso(end), days: n };
   for (const juris of ['federal', prov]) {
     const data = RATES.CORPORATE[juris];
     if (!data) {
@@ -123,6 +138,12 @@ export function taxRates(topic = 'corporate', province = 'ON', yearStart = '', y
         entry.business_limit_note = 'The business limit changed during this taxation year: prorate it by days unless the province says otherwise.';
       }
     } else if (data.business_limit_periods?.length && d(data.business_limit_periods[0][1]) > start) entry.business_limit = null;
+    if (juris === 'federal' && n < RATES.SHORT_YEAR_DAYS && entry.business_limit) {
+      entry.business_limit_short_year = {
+        amount: String(Math.floor((2 * Number(entry.business_limit) * n + 365) / 730)), source: RATES.ITA_125, // rounded half up
+        note: `Tax year of ${n} days, under 51 weeks: the business limit (or the share of it allocated to this corporation) ` +
+              `is multiplied by ${n}/365 (ITA 125(5)(b), T2 line 410). Use this, not business_limit. For the province, check its schedule: not stored here.` };
+    }
     for (const kind of ['small_business', 'general']) {
       const [parts, rate, full] = prorate(data[kind], start, end);
       entry[kind] = { rate_pct_for_the_year: rate, periods: parts };

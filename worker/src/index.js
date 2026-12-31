@@ -10,6 +10,7 @@ import { taxRates } from './rates.js';
 import { registerCalculators } from './free-tools.js';
 import { callerName, countCall, topicOf } from './usage.js';
 import { saveFeedback } from './feedback.js';
+import { icon, iconFor } from './icon.js';
 
 const INSTRUCTIONS = `Canadian public tax research. Search before retrieving; use short results and selected passages.
 Establish relevant facts and tax year. CRA content is administrative guidance; statutes and judgments are separately labelled.
@@ -40,8 +41,8 @@ const fail = message => ({ content: [{ type: 'text', text: message }], isError: 
 const run = fn => async args => { try { return json(await fn(args)); } catch (e) { if (e instanceof InputError) return fail(e.message); throw e; } };
 const int = (min, max) => z.number().int().min(min).max(max);
 
-export function buildServer(research, onCall = () => {}) {
-  const server = new McpServer({ name: NAME, version: VERSION }, { instructions: INSTRUCTIONS });
+export function buildServer(research, onCall = () => {}, base = 'https://tax.acquill.com') {
+  const server = new McpServer({ name: NAME, version: VERSION, icons: iconFor(base) }, { instructions: INSTRUCTIONS });
   const register = server.registerTool.bind(server);
   server.registerTool = (name, config, fn) => register(name, config, (...args) => { onCall(name, args[0]); return fn(...args); });
   const tool = (name, title, description, inputSchema, fn) =>
@@ -125,6 +126,7 @@ export default {
     const url = new URL(request.url), research = new Research(new Index(env.DB), web, new Laws(env.DB), new Library(env.DB));
     const pages = { '/': 'home', '/docs': 'docs', '/privacy': 'privacy', '/terms': 'terms', '/support': 'support', '/feedback': 'feedback' };
     // /mcp/team is the same endpoint for Richard's and Milo's own use: its calls are counted apart, as team-... (usage.js).
+    const picture = icon(url.pathname); if (picture) return picture;
     const team = /^\/mcp\/team\/?$/.test(url.pathname);
     if (team || url.pathname === '/mcp' || url.pathname === '/mcp/') {
       // A person opening the address in a browser gets the how-to-connect page, not the protocol's 406 error.
