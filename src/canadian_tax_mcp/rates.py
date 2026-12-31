@@ -23,6 +23,8 @@ CRA_PROV = ('https://www.canada.ca/en/revenue-agency/services/tax/businesses/top
 CRA_CCA = ('https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/sole-proprietorships-partnerships/'
            'report-business-income-expenses/claiming-capital-cost-allowance/classes-depreciable-property.html')
 ON_BUDGET_2026 = 'https://budget.ontario.ca/2026/annex.html'
+ITA_125 = 'https://laws-lois.justice.gc.ca/eng/acts/I-3.3/section-125.html'
+SHORT_YEAR_DAYS = 51 * 7  # a tax year shorter than this prorates the federal business limit by days/365: ITA 125(5)(b)
 _PROV = ('https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/corporations/'
          'provincial-territorial-corporation-tax/')
 _TT = 'https://www.taxtips.ca/smallbusiness/corporatetax/corporate-tax-rates-'
@@ -401,9 +403,11 @@ def tax_rates(topic: str = 'corporate', province: str = 'ON', year_start: str = 
         ran = freshness.maybe_check()
         if ran is not None:
             out['freshness_check'] = {'ms': ran.get('total_ms'), 'error': ran.get('error')}
+        elif freshness.state().get('last_error'):
+            out['freshness_check'] = {'error': freshness.state()['last_error']}
         for url, why in (freshness.state().get('flags') or {}).items():
-            if (url in freshness.PERSONAL_WATCHED) != (topic == 'personal'):
-                continue  # a personal-tax page flags only topic personal, and the other pages only the other topics
+            if topic == 'payroll' or (url in freshness.PERSONAL_WATCHED) != (topic == 'personal'):
+                continue  # a personal-tax page flags only topic personal, the other pages the other topics; none is payroll's source
             out['look_up'] = True
             out['why_look_up'].append(f'{url} {why}')
         try:
@@ -418,11 +422,20 @@ def tax_rates(topic: str = 'corporate', province: str = 'ON', year_start: str = 
         elif kept.get('not_offered'):
             out['saved_lookups_note'] = kept['not_offered']
     if topic == 'payroll':
-        tables = freshness.payroll_tables(province, year_end or today_d.isoformat())
+        day = year_end or today_d.isoformat()
+        tables = freshness.payroll_tables(province, day)
         if not tables:
             out['look_up'] = True
             out['why_look_up'].append('the T4127 payroll files are not loaded yet: read ' + freshness.T4127.format(half='jan'))
-        else:
+        elif tables['edition_effective'][:4] != day[:4]:
+            # A new edition takes effect every January 1 (T4127-JAN, 124th edition: "Effective January 1, 2027").
+            out['look_up'] = True
+            out['why_look_up'].append(f"these are the {tables['edition_effective'][:4]} tables, not {day[:4]}'s (not "
+                                      'loaded here): read ' + freshness.T4127.format(half='jan'))
+        elif 'brackets' not in tables:
+            out['look_up'] = True
+            out['why_look_up'].append('the file with the tax brackets is missing: read ' + tables['source'])
+        if tables:
             tables['withholding_only'] = PAYROLL_NOTE
         out['payroll'] = tables
         return out
@@ -446,12 +459,18 @@ def tax_rates(topic: str = 'corporate', province: str = 'ON', year_start: str = 
     if not year_end:
         raise ValueError('year_end (YYYY-MM-DD) is needed for corporate rates')
     end = _d(year_end)
-    start = _d(year_start) if year_start else end.replace(year=end.year - 1) + dt.timedelta(days=1)
+    if year_start:
+        start = _d(year_start)
+    elif (after := end + dt.timedelta(days=1)).day == 1:  # a month's last day: February's is the 28th or the 29th
+        start = after.replace(year=after.year - 1)
+    else:
+        start = end.replace(year=end.year - 1) + dt.timedelta(days=1)
     if end > _d(COVERS_UNTIL):
         out['look_up'] = True
         out['why_look_up'].append(f'year-end after {COVERS_UNTIL}: rates may have changed; read {CRA_CORP} and {CRA_PROV}')
     prov = (province or '').upper()
-    out['taxation_year'] = {'start': start.isoformat(), 'end': end.isoformat(), 'days': (end - start).days + 1}
+    days = (end - start).days + 1
+    out['taxation_year'] = {'start': start.isoformat(), 'end': end.isoformat(), 'days': days}
     for juris in ('federal', prov):
         data = CORPORATE.get(juris)
         if not data:
@@ -467,6 +486,13 @@ def tax_rates(topic: str = 'corporate', province: str = 'ON', year_start: str = 
                 entry['business_limit_note'] = 'The business limit changed during this taxation year: prorate it by days unless the province says otherwise.'
         elif data.get('business_limit_periods') and _d(data['business_limit_periods'][0][1]) > start:
             entry['business_limit'] = None
+        if juris == 'federal' and days < SHORT_YEAR_DAYS:
+            limit = (Decimal(entry['business_limit']) * days / 365).quantize(Decimal(1), ROUND_HALF_UP)
+            entry['business_limit_short_year'] = {
+                'amount': str(limit), 'source': ITA_125,
+                'note': f'Tax year of {days} days, under 51 weeks: the business limit (or the share of it allocated to '
+                        f'this corporation) is multiplied by {days}/365 (ITA 125(5)(b), T2 line 410). Use this, not '
+                        'business_limit. For the province, check its schedule: not stored here.'}
         for kind in ('small_business', 'general'):
             parts, weighted, full = _prorate(data[kind], start, end)
             entry[kind] = {'rate_pct_for_the_year': weighted, 'periods': parts}

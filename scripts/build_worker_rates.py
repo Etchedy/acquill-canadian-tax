@@ -12,6 +12,7 @@ from canadian_tax_mcp import rates, freshness  # noqa: E402
 data = {
     'CHECKED': rates.CHECKED, 'COVERS_UNTIL': rates.COVERS_UNTIL, 'CHECK_AFTER_DAYS': rates.CHECK_AFTER_DAYS,
     'CRA_CORP': rates.CRA_CORP, 'CRA_PROV': rates.CRA_PROV, 'CRA_CCA': rates.CRA_CCA,
+    'ITA_125': rates.ITA_125, 'SHORT_YEAR_DAYS': rates.SHORT_YEAR_DAYS,
     'T4127': freshness.T4127.format(half='jan'),
     'CORPORATE': rates.CORPORATE, 'CCA_CLASSES': rates.CCA_CLASSES, 'DIVIDENDS': rates.DIVIDENDS, 'LOOK_UP': rates.LOOK_UP,
     'PERSONAL_CHECKED': rates.PERSONAL_CHECKED, 'PERSONAL_INDEX': rates.CRA_PERSONAL_INDEX, 'RQ_RATES': rates.RQ_RATES,

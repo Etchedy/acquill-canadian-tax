@@ -6,6 +6,8 @@ export const RATES = {
  "CRA_CORP": "https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/corporations/corporation-tax-rates.html",
  "CRA_PROV": "https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/corporations/provincial-territorial-corporation-tax.html",
  "CRA_CCA": "https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/sole-proprietorships-partnerships/report-business-income-expenses/claiming-capital-cost-allowance/classes-depreciable-property.html",
+ "ITA_125": "https://laws-lois.justice.gc.ca/eng/acts/I-3.3/section-125.html",
+ "SHORT_YEAR_DAYS": 357,
  "T4127": "https://www.canada.ca/en/revenue-agency/services/forms-publications/payroll/t4127-payroll-deductions-formulas/t4127-jan.html",
  "CORPORATE": {
   "federal": {

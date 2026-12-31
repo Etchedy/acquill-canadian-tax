@@ -5,7 +5,8 @@ Once a week has passed since the last check, the next tax_rates call checks, in 
     was checked is flagged (look_up) until the table is updated: the change may be a new rate;
   - CRA's payroll formulas (T4127): the January edition's CSV files (federal and provincial brackets, constants, CPP,
     EI) are downloaded when a new edition is out, and the July edition's from July on, when CRA publishes one.
-No timer runs: the check rides on a call the person makes anyway, and a failed check only notes the failure.
+No timer runs: the check rides on a call the person makes anyway. A check that failed, whole or in part (offline, CRA
+down), is noted in the answers and tried again the next day.
 """
 from __future__ import annotations
 
@@ -22,6 +23,8 @@ from pathlib import Path
 import httpx
 
 WEEK_S = 7 * 86400
+RETRY_S = 86400  # after a check that failed
+BRACKETS = 'rtsncmtrshldcnstnt'  # Table 8.1's file: an edition without it is of no use
 # canada.ca drops requests that carry no Accept/Accept-Language headers (seen 2026-12-17): send what a browser sends.
 UA = {'User-Agent': 'Mozilla/5.0 (compatible; Acquill tax rates check)', 'Accept': 'text/html,application/xhtml+xml,*/*;q=0.8',
       'Accept-Language': 'en-CA,en;q=0.9,fr-CA;q=0.8'}
@@ -33,7 +36,7 @@ _PROV = 'https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/
 WATCHED = {
     'https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/corporations/corporation-tax-rates.html': '2026-10-21',
     'https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/corporations/provincial-territorial-corporation-tax.html': '2026-10-28',
-    'https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/sole-proprietorships-partnerships/report-business-income-expenses/claiming-capital-cost-allowance/classes-depreciable-property.html': '2026-08-31',
+    'https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/sole-proprietorships-partnerships/report-business-income-expenses/claiming-capital-cost-allowance/classes-depreciable-property.html': '2026-12-23',  # read 2026-12-29: every rate as stored
     _PROV + 'ontario-provincial-corporation-tax.html': '2026-10-20',
     **{_PROV + page: '2026-10-28' for page in (
         'british-columbia-provincial-corporation-tax.html', 'manitoba-provincial-corporation-tax.html',
@@ -105,15 +108,24 @@ def _iso(effective: str) -> str:
     return dt.datetime.strptime(effective, '%B %d, %Y').date().isoformat()
 
 
-def _download(client, links: list, folder: Path) -> int:
+def _download(client, links: list, folder: Path) -> list:
+    """The names of the files that came."""
     folder.mkdir(parents=True, exist_ok=True)
-    n = 0
+    got = []
     with cf.ThreadPoolExecutor(max_workers=6) as ex:
         for link, resp in zip(links, ex.map(client.get, [CRA + link for link in links])):
             if resp.status_code == 200 and not resp.content.lstrip().startswith(b'<'):
-                (folder / link.rsplit('/', 1)[1]).write_bytes(resp.content)
-                n += 1
-    return n
+                name = link.rsplit('/', 1)[1]
+                (folder / name).write_bytes(resp.content)
+                got.append(name)
+    return got
+
+
+def _whole(folder: Path, files: int, changed: str) -> bool:
+    """Whether a kept edition can stay: every file is there (one of 21 used to count as all of them), and they came after
+    the page last changed (CRA corrects editions: January 2027's twice in November 2026)."""
+    kept = [f.stat().st_mtime for f in folder.glob('*.csv')]
+    return len(kept) >= files and dt.date.fromtimestamp(min(kept, default=0)).isoformat() > changed
 
 
 def check_t4127(client, half: str, have: dict, today: dt.date) -> dict:
@@ -137,11 +149,16 @@ def check_t4127(client, half: str, have: dict, today: dt.date) -> dict:
     out = {'edition': half, 'effective': iso, 'ms': ms, 'files': len(links), 'new': {}}
     t = time.time()
     for e_iso, ls in wanted.items():
-        if e_iso in have or not ls:
+        if not ls or (e_iso in have and (e_iso != iso or _whole(Path(have[e_iso]), len(ls), modified(r.text)))):
             continue
         folder = home() / 't4127' / e_iso
-        if _download(client, ls, folder):
+        got = _download(client, ls, folder)
+        # The page's own edition must be whole. This year's, under names worked out from next year's, may lack a file
+        # CRA has renamed since.
+        if len(got) == len(ls) or (e_iso != iso and any(n.startswith(BRACKETS) for n in got)):
             out['new'][e_iso] = str(folder)
+        elif e_iso == iso:
+            out['error'] = f'{len(got)} of {len(ls)} files came'
     if out['new']:
         out['download_ms'] = int((time.time() - t) * 1000)
     return out
@@ -156,7 +173,7 @@ def run_check(now: float | None = None, timeout: float = 20.0) -> dict:
     now = now or time.time()
     s = state()
     t0 = time.time()
-    flags = dict(s.get('flags') or {})
+    flags = {u: why for u, why in (s.get('flags') or {}).items() if u in WATCHED}
     results = {'pages': [], 't4127': []}
     with httpx.Client(headers=UA, follow_redirects=True, timeout=timeout) as client, cf.ThreadPoolExecutor(max_workers=6) as ex:
         pages = {ex.submit(check_page, client, u, b): u for u, b in WATCHED.items()}
@@ -174,6 +191,8 @@ def run_check(now: float | None = None, timeout: float = 20.0) -> dict:
             results['pages'].append(p)
             if p.get('changed'):
                 flags[u] = f"changed on {p['modified']} (the stored rates were checked {WATCHED[u]}): confirm on the page"
+            elif p.get('modified'):  # the stored table has been checked since that change
+                flags.pop(u, None)
         t4 = dict(have)
         for f, h in eds.items():
             try:
@@ -186,7 +205,11 @@ def run_check(now: float | None = None, timeout: float = 20.0) -> dict:
             results['saved_lookups'] = saved_check.result()
         except Exception as e:
             results['saved_lookups'] = {'error': f'{type(e).__name__}: {e}'[:200]}
-    s.update(checked_at=now, flags=flags, t4127=t4, last=results, last_ms=int((time.time() - t0) * 1000))
+    failed = [p for p in results['pages'] + results['t4127'] if p.get('error')]
+    results['error'] = (f'{len(failed)} of {len(pages) + len(eds)} CRA pages could not be checked '
+                        f'({failed[0]["error"]}): tried again tomorrow') if failed else None
+    s.update(checked_at=now - WEEK_S + RETRY_S if failed else now, last_error=results['error'], flags=flags, t4127=t4,
+             last=results, last_ms=int((time.time() - t0) * 1000))
     try:
         _save(s)
     except Exception:
@@ -201,9 +224,9 @@ def maybe_check(now: float | None = None) -> dict | None:
         return None
     try:
         return run_check(now)
-    except Exception as e:  # a failed check never breaks the answer; try again next week
+    except Exception as e:  # a failed check never breaks the answer; try again tomorrow
         s = state()
-        s.update(checked_at=now or time.time(), last_error=f'{type(e).__name__}: {e}'[:200])
+        s.update(checked_at=(now or time.time()) - WEEK_S + RETRY_S, last_error=f'{type(e).__name__}: {e}'[:200])
         try:
             _save(s)
         except Exception:
@@ -225,7 +248,7 @@ def payroll_tables(province: str = '', on: str = '') -> dict:
     for f in sorted(folder.glob('*.csv')):
         rows = [r for r in csv.reader(io.StringIO(f.read_bytes().decode('cp1252', 'replace'))) if any(c.strip() for c in r)]
         name = f.name
-        if name.startswith('rtsncmtrshldcnstnt'):
+        if name.startswith(BRACKETS):
             keep, current = rows[:2], ''
             for r in rows[2:]:
                 current = r[0] or current
