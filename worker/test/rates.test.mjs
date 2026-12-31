@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { taxRates } from '../src/rates.js';
 import { RATES } from '../src/rates-data.js';
+import { AcqCalc } from '../src/free-tools-bundle.js';
 
 const TODAY = '2026-12-17', corporate = (start, end) => taxRates('corporate', 'ON', start, end, TODAY);
 
@@ -37,4 +38,12 @@ test('a changed page flags only the topics that use it, and never payroll', () =
   assert.equal(payroll('2027-06-30', page(RATES.CRA_CCA)).look_up, false);
   assert.equal(taxRates('cca', 'ON', '', '', TODAY, page(RATES.CRA_CCA)).look_up, true);
   assert.equal(taxRates('cca', 'ON', '', '', TODAY, page(RATES.PERSONAL_PAGES[0])).look_up, false);
+});
+
+test('the corporate tax calculator follows the same 51 weeks and the same year start (acquill-cowork #200)', () => {
+  const year = (yearStart, yearEnd) => { const o = AcqCalc.corporateTax({ province: 'ON', yearStart, yearEnd, income: 600000 }); return [o.input.yearStart, o.days, Math.round(o.federal.limit)]; };
+  assert.deepEqual(year('2026-01-01', '2026-12-30'), ['2026-01-01', 364, 500000]);
+  assert.deepEqual(year('2026-01-01', '2026-12-22'), ['2026-01-01', 356, 487671]);
+  assert.deepEqual(year('2026-10-01', '2026-12-31'), ['2026-10-01', 92, 126027]);
+  assert.deepEqual(year('', '2029-02-28'), ['2028-03-01', 365, 500000]);
 });
